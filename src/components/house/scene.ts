@@ -5,23 +5,29 @@ import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js'
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js'
-import { Part, Piece, NOISE, drawn, rng, wall, world } from './kit'
+import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js'
+import { branches, fittings, garden, mixer, rooms, sprig, street } from './extras'
+import { Part, Piece, NOISE, drawn, rng, surface, wall, world } from './kit'
 import { createSky, Mood } from './sky'
+import { BED, DROP, createTruck } from './truck'
 
 type V3 = [number, number, number]
 const XS = [-6, -2, 2, 6], ZS = [-4.4, 0, 4.4], F0 = 0.45, F1 = 3.65, F2 = 6.85
-const BAGS = 66, STACK = [-10.1, 10.2], STOP = -8.6, LANE = 15.6
+const BAGS = 72, STACKS = [[-11.4, 10.3], [-8.9, 10.3]], STOP = -8.6, LANE = 15.8, MIXER: V3 = [-6.6, 0, 8.6]
 const clamp = (x: number, a = 0, b = 1) => Math.min(b, Math.max(a, x))
 const seg = (x: number, a: number, b: number) => clamp((x - a) / (b - a))
 const ease = (k: number) => k * k * (3 - 2 * k)
 const mix = (a: number, b: number, k: number) => a + (b - a) * k
 
+// One bad pixel would be spread over the whole screen by the glow, so drop it at the source.
+THREE.ShaderChunk.opaque_fragment += '\nif (!(dot(gl_FragColor.rgb, vec3(1.)) < 1e4)) gl_FragColor.rgb = vec3(0.);\n'
+
 // Where the camera is as the story moves: [time, x, y, z, look x, look y, look z]
 const PATH = [
-  [0, -13.5, 1.9, 21, -1.6, 3.5, 0], [0.9, -17.5, 5, 22, -5, 0.8, 4], [1.45, -14.5, 2, 28.5, -8.8, 1.9, 14], [1.9, -13, 3.4, 20, -6, 0.6, 6],
+  [0, -13, 3.3, 20.5, -1.4, 3.5, 0], [0.9, -17.5, 5, 22, -5, 0.8, 4], [1.22, 0.6, 1.5, 24.6, -7.6, 2.1, 15], [1.36, -2.6, 8.2, 26.2, -8.6, 2, 13.2], [1.7, -5, 9.6, 25.4, -9, 1.3, 12.4], [1.95, -14, 3.4, 20, -7, 0.8, 7],
   [2.35, -10.5, 6.5, 13, -1, 0, 1], [2.95, -7, 3.2, 12.5, 1, 0.8, 0], [3.45, 8, 1.7, 15, 0, 3.6, 0], [3.95, 16, 8.5, 15, 0, 3.8, 0],
-  [4.4, 12.5, 2.2, 12, 2.5, 3.4, 2], [4.95, 1, 10, 20, 0, 3.4, 0], [5.45, -14, 5.2, 14.5, -2, 3.6, 1], [5.95, -12.5, 2, 20.5, -1.2, 3.4, 0],
-  [6.5, -5.5, 1.75, 17.5, -0.4, 3.2, 0], [6.95, -2, 1.7, 14.5, 0, 2.7, 0], [7.3, -13.5, 4.6, 20, 0, 3.3, 0], [9, -13.5, 4.6, 20, 0, 3.3, 0],
+  [4.4, 12.5, 2.2, 12, 2.5, 3.4, 2], [4.95, 1, 10, 20, 0, 3.4, 0], [5.45, -14, 5.2, 14.5, -2, 3.6, 1], [5.95, -12.5, 3.6, 20, -1.2, 3.4, 0],
+  [6.28, -1.6, 2.6, 20, -0.4, 3.3, 0], [6.55, -0.3, 1.9, 18.2, -0.2, 3, 0], [6.95, -0.7, 1.75, 13.4, 0, 2.6, 0], [7.3, -13.5, 4.6, 20, 0, 3.3, 0], [9, -13.5, 4.6, 20, 0, 3.3, 0],
 ]
 function along(t: number, out: number[]) {
   let i = 0
@@ -44,32 +50,37 @@ export function createHouse(canvas: HTMLCanvasElement, { small, calm }: { small:
   renderer.toneMapping = THREE.ACESFilmicToneMapping
   renderer.shadowMap.enabled = true
   renderer.shadowMap.type = THREE.PCFSoftShadowMap
-  const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(34, 1, 0.3, 5000), sky = createSky(renderer, scene, small ? 1536 : 4096)
+  const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(34, 1, 0.4, 1700), sky = createSky(renderer, scene, small ? 1536 : 4096)
   const R = rng(4), r = (a: number, b: number) => a + (b - a) * R()
   const add = (p: Part, cast = true) => { p.mesh.castShadow = cast; scene.add(p.mesh); return p }
   const box = (x: number, y: number, z: number, sx: number, sy: number, sz: number, more: Partial<Piece> = {}): Piece => ({ at: [x, y, z], size: [sx, sy, sz], ...more })
-  const concrete = { color: '#a7a298', grain: 0.22, scale: 1.4 }
-  const steel = { color: '#6d4434', grain: 0.3, scale: 6, rough: 0.6, metal: 0.4, settle: 0.2 }
-  const ply = { color: '#b98a55', grain: 0.3, scale: 2.5, joint: '#5d4326' }
-  const bronze = { color: '#2b2520', rough: 0.45, metal: 0.4, settle: 0.3 }
+  const concrete = { color: '#aaa59b', tex: 'concrete', tile: 2.4, bevel: 0 }
+  const steel = { color: '#6d4434', tex: 'rough', tile: 0.5, rough: 0.6, metal: 0.4, settle: 0.2, bevel: 0 }
+  const ply = { color: '#b98a55', tex: 'wood', tile: 1.3, vary: true, rough: 0.8 }
+  const bronze = { color: '#2b2520', tex: 'plaster', bump: 0.15, rough: 0.38, metal: 0.55, settle: 0.3, bevel: 0.008 }
 
   // ---- ground: bare earth that turns to lawn, and the street
   const gm = new THREE.MeshStandardMaterial({ roughness: 0.97 })
   gm.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, { uGreen: world.green, uRoof: world.roof })
+    Object.assign(sh.uniforms, { uGreen: world.green, uRoof: world.roof, uSoil: { value: surface('soil') }, uTar: { value: surface('asphalt') } })
     sh.vertexShader = 'varying vec3 vWp;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vWp = position;')
-    sh.fragmentShader = 'uniform float uGreen, uRoof; varying vec3 vWp;\n' + NOISE + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
-      float a = fbm(vWp * .22), b = fbm(vWp * 1.9), c = fbm(vWp * 9.), far = smoothstep(120., 20., length(vWp.xz));
-      vec3 soil = mix(vec3(.36, .235, .15), vec3(.56, .41, .28), a * .6 + b * .5) * (.72 + .5 * c);
-      soil *= 1. - .25 * far * smoothstep(.62, .7, n3(vWp * 14.));
-      float rut = smoothstep(.35, .1, abs(abs(vWp.z - ${LANE}) - 1.)); soil *= 1. - .22 * rut;
-      float lawn = step(vWp.z, 12.2) * step(abs(vWp.x), 17.) * step(-9., vWp.z);
+    sh.fragmentShader = 'uniform float uGreen, uRoof; uniform sampler2D uSoil, uTar; varying vec3 vWp;\n' + NOISE + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+      float a = fbm(vWp * .22), b = fbm(vWp * 1.9), c = n3(vWp * 9.);
+      vec4 s1 = texture2D(uSoil, vWp.xz / 2.6), s2 = texture2D(uSoil, vWp.zx / 7.3 + .4), t1 = texture2D(uTar, vWp.xz / 1.7);
+      vec3 soil = mix(vec3(.33, .225, .15), vec3(.52, .39, .27), clamp(a * .7 + b * .4, 0., 1.)) * (1. + 1.5 * (s1.b - .5) + .9 * (s2.b - .5));
+      float rut = smoothstep(.35, .1, abs(abs(vWp.z - ${LANE}) - 1.)); 
+      float lawn = step(vWp.z, 12.7) * step(abs(vWp.x), 17.) * step(-9., vWp.z);
       float grown = lawn * smoothstep(.0, .12, uGreen * 1.2 - length(vWp.xz) / 26. + .1 * b - .05);
-      vec3 turf = mix(vec3(.10, .15, .035), vec3(.19, .25, .07), b) * (.7 + .6 * c);
-      float road = smoothstep(12.7, 12.9, vWp.z + .25 * b) * smoothstep(19.6, 19.3, vWp.z - .25 * b);
-      soil = mix(soil, vec3(.30, .27, .24) * (.8 + .4 * c) * (1. - .2 * rut), road * .75);
+      vec3 turf = mix(vec3(.10, .15, .035), vec3(.17, .23, .065), b) * (.7 + .6 * c);
+      float road = smoothstep(13.35, 13.45, vWp.z) * smoothstep(20.6, 20.2, vWp.z - .4 * b);
+      vec3 tar = vec3(.155, .148, .14) * (1. + 1.3 * (t1.b - .5)) * (1. + .5 * (a - .5)) * (1. + .22 * rut); tar = mix(tar, soil * .8, smoothstep(.62, .8, b) * .5);
+      tar = mix(tar, vec3(.62, .58, .5), step(abs(vWp.z - 17.), .06) * step(.45, fract(vWp.x / 3.)) * smoothstep(.3, .6, b + .15) * .8);
+      soil = mix(soil, tar, road);
+      vec2 dent = mix((s1.rg * 2. - 1.) * 1.1 + (s2.rg * 2. - 1.) * .6, (t1.rg * 2. - 1.) * .7, road) * (1. - grown * .8);
       diffuseColor.rgb = mix(soil, turf, grown);
       float base = smoothstep(1.6, 0., max(abs(vWp.x) - 6.4, abs(vWp.z) - 4.8)); diffuseColor.rgb *= 1. - .35 * base * uRoof;`)
+      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n normal = normalize((viewMatrix * vec4(normalize(vec3(dent.x, 1., dent.y)), 0.)).xyz);')
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor = mix(.97, .8, road);')
   }
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(400, 400).rotateX(-Math.PI / 2), gm)
   ground.receiveShadow = true
@@ -121,11 +132,11 @@ export function createHouse(canvas: HTMLCanvasElement, { small, calm }: { small:
     face([-6, 4.4], [6, 4.4], front, 0, 1); face([-6, -4.4], [6, -4.4], side, 0, -1); face([-6, 4.4], [-6, -4.4], side, -1, 0); face([6, 4.4], [6, -4.4], side, 1, 0)
   })
   const COUNT = blocks.length, order = blocks.map((b) => b.t!).sort((a, b) => a - b)
-  const brickwork = add(new Part(blocks, { color: '#a5a197', grain: 0.2, scale: 7, joint: '#6f6b63', settle: 0.1 }))
+  const brickwork = add(new Part(blocks, { color: '#a8a49a', tex: 'rough', tile: 0.7, vary: true, joint: '#7d786f', settle: 0.1, bevel: 0.016 }))
   skin.push(box(0, F1 - 0.13, 0, 13.26, 0.3, 10.06), box(-2.8, F1 - 0.12, 5.83, 7.26, 0.27, 1.72), box(0, F2 - 0.14, 0.3, 13.86, 0.32, 11.06))
   for (const s of [-1, 1]) skin.push(box(0, F2 + 0.4, 0.3 + s * 5.42, 13.8, 0.82, 0.16), box(s * 6.82, F2 + 0.4, 0.3, 0.16, 0.82, 10.7))
   skin.push(box(3.4, F2 + 1.25, -2, 3.8, 2.5, 4), box(3.4, F2 + 2.55, -2, 4.3, 0.18, 4.5))
-  const plaster = add(new Part(skin, { color: '#ece6d9', grain: 0.07, scale: 1.1, rough: 0.8 }))
+  const plaster = add(new Part(skin, { color: '#ede7db', tex: 'plaster', tile: 2.2, grain: 0.3, bump: 0.55, rough: 0.82, bevel: 0 }))
 
   // ---- scaffold
   const poles: Piece[] = [], planks: Piece[] = []
@@ -136,10 +147,10 @@ export function createHouse(canvas: HTMLCanvasElement, { small, calm }: { small:
     for (const o of [0.9, 1.9]) poles.push(box(-6.4 - o, y, 0, 0.055, 0.055, 9.8, { t: 0.5, from: [0, 0, -6] }))
     for (let k = 0; k < 4; k++) planks.push(box(0, y + 0.05, 7.12 + k * 0.25, 13.6, 0.04, 0.23, { t: y / 8, from: [8, 0, 3] }), box(-7.42 - k * 0.25, y + 0.05, 0, 0.23, 0.04, 9.6, { t: y / 8, from: [-3, 0, 8] }))
   }
-  const scaffold = add(new Part(poles, { color: '#a3a5a4', rough: 0.4, metal: 0.5, settle: 0.3 })), decks = add(new Part(planks, { ...ply, joint: undefined, settle: 0.3 }))
+  const scaffold = add(new Part(poles, { color: '#a3a5a4', tex: 'rough', tile: 0.6, bump: 0.3, rough: 0.4, metal: 0.6, settle: 0.3, bevel: 0.02 })), decks = add(new Part(planks, { ...ply, settle: 0.3 }))
 
   // ---- finish: brick, frames, glass, door, balcony
-  const brick = add(new Part(wall([2.2, 4.6], [6.24, 4.6], 0.02, F2 - 0.28, [[0.6, 3, 0.8 + F0, 2.6 + F0], [0.6, 3, 4.03, 5.83]], [0.23, 0.076], 0.16, true, (_, y) => ({ t: y * 0.9 + R() * 0.05, from: [r(-0.4, 0.4), 0.8, 1.6] as V3, tint: r(0.62, 1.2) })), { color: '#ad5a3e', grain: 0.25, scale: 9, joint: '#cdbfae' }))
+  const brick = add(new Part(wall([2.2, 4.6], [6.24, 4.6], 0.02, F2 - 0.28, [[0.6, 3, 0.8 + F0, 2.6 + F0], [0.6, 3, 4.03, 5.83]], [0.23, 0.076], 0.16, true, (_, y) => ({ t: y * 0.9 + R() * 0.05, from: [r(-0.4, 0.4), 0.8, 1.6] as V3, tint: r(0.62, 1.2) })), { color: '#a9573c', tex: 'rough', tile: 0.4, vary: true, bump: 0.8, joint: '#c9bba9', bevel: 0.007 }))
   const frames: Piece[] = [], panes: Piece[] = [], timber: Piece[] = [], cloth: Piece[] = [], lit: Piece[] = []
   const win = (u0: number, u1: number, y0: number, y1: number, put: (u: number, y: number, w: number, h: number, d: number, t: number) => Piece) => {
     const w = u1 - u0, h = y1 - y0, c = (u0 + u1) / 2, y = (y0 + y1) / 2, n = Math.max(2, Math.round(w / 1.2)), t = R() * 0.7
@@ -161,62 +172,79 @@ export function createHouse(canvas: HTMLCanvasElement, { small, calm }: { small:
     }
     for (const [u0, u1, y0, y1] of side) for (const s of [-1, 1]) win(4.4 - u1, 4.4 - u0, L + y0, L + y1, (u, yy, w, hh, d, t) => box(s * 6.02, yy, u, d, hh, w, { t, from: [s * 2.5, 0, 0] }))
     for (const [u0, u1, y0, y1] of side) win(-6 + u0, -6 + u1, L + y0, L + y1, (u, yy, w, hh, d, t) => box(u, yy, -4.42, w, hh, d, { t, from: [0, 0, -2.5] }))
-    lit.push(box(0, L + 1.5, 0.5, 11.5, 2.9, 0.1))
+    lit.push(box(0, L + 1.5, -0.2, 11.5, 2.9, 0.1), box(-2, L + 1.5, 2, 0.14, 2.9, 4.4), box(2, L + 1.5, 2, 0.14, 2.9, 4.4))
   }
-  const frame = add(new Part(frames, bronze)), door = add(new Part(timber, { color: '#8a4d2a', grain: 0.45, scale: 3, rough: 0.45, settle: 0.5 }))
-  const glass = add(new Part(panes, { color: '#1c2a33', rough: 0.06, metal: 0.1, settle: 0.3 }), false), inside = add(new Part(lit, { color: '#e8d8bc', glow: '#ff9d4a', grain: 0.1 }), false)
-  const curtains = add(new Part(cloth, { color: '#d8b48a', glow: '#d9742c', grain: 0.12 })); curtains.material.emissiveIntensity = 0
-  glass.material.transparent = true; glass.material.opacity = 0.42
+  const frame = add(new Part(frames, bronze)), door = add(new Part(timber, { color: '#8f532e', tex: 'wood', tile: 1.1, bump: 0.5, rough: 0.42, settle: 0.5 }))
+  const glass = add(new Part(panes, { color: '#22323c', tex: 'plaster', tile: 9, grain: 0, bump: 0.08, rough: 0.03, metal: 0.35, settle: 0.3, bevel: 0 }), false), inside = add(new Part(lit, { color: '#e8d8bc', glow: '#ff9d4a', tex: 'plaster', bevel: 0 }), false)
+  const curtains = add(new Part(cloth, { color: '#e2c7a2', glow: '#d9742c', tex: 'wood', tile: 0.5, grain: 0.25, bevel: 0.03 })); curtains.material.emissiveIntensity = 0
+  glass.material.transparent = true; glass.material.opacity = 0.34
+  // stone sills, raised surrounds, drip edges and a cap on the parapet
+  const trims: Piece[] = [box(0, F2 + 0.84, 5.72, 14.1, 0.08, 0.3), box(0, F2 + 0.84, -5.12, 14.1, 0.08, 0.3), box(6.82, F2 + 0.84, 0.3, 0.3, 0.08, 10.9), box(-6.82, F2 + 0.84, 0.3, 0.3, 0.08, 10.9), box(0, F2 - 0.36, 0.3, 13.98, 0.06, 11.18), box(0, F1 - 0.3, 0, 13.36, 0.05, 10.16)]
+  LEVELS.forEach(([L, , holes], l) => {
+    for (const [u0, u1, y0, y1] of holes) {
+      const c = -6 + (u0 + u1) / 2, w = u1 - u0, z = u0 === 8.8 ? 4.69 : 4.6
+      for (const s of [-1, 1]) trims.push(box(c + s * (w / 2 + 0.05), L + (y0 + y1) / 2, z, 0.12, y1 - y0 + 0.2, 0.12))
+      trims.push(box(c, L + y1 + 0.06, z, w + 0.22, 0.14, 0.14)); if (y0) trims.push(box(c, L + y0 - 0.04, z + 0.05, w + 0.36, 0.09, 0.26))
+    }
+    for (const s of [-1, 1]) for (const [u0, u1, y0, y1] of side) { const c = 4.4 - (u0 + u1) / 2, w = u1 - u0; trims.push(box(s * 6.24, L + y0 - 0.04, c, 0.24, 0.09, w + 0.34), box(s * 6.19, L + y1 + 0.06, c, 0.14, 0.14, w + 0.2)); for (const k of [-1, 1]) trims.push(box(s * 6.19, L + (y0 + y1) / 2, c + k * (w / 2 + 0.05), 0.12, y1 - y0 + 0.2, 0.12)) }
+    void l
+  })
+  const trim = add(new Part(trims.map((q, i) => ({ ...q, t: (i % 17) / 17, from: [0, 0.5, 0] as V3 })), { color: '#f3eee3', tex: 'plaster', tile: 1.3, grain: 0.25, bump: 0.4, rough: 0.7, settle: 0.3, bevel: 0.018 }))
+  // timber under the balcony and beside the door
+  const slats: Piece[] = []; for (let i = 0; i < 46; i++) slats.push(box(-6.3 + i * 0.156, F1 - 0.255, 5.72, 0.14, 0.03, 1.72, { t: i / 60, from: [0, -0.4, 1] })); for (let i = 0; i < 9; i++) slats.push(box(-2.42 + i * 0.085, F0 + 1.35, 4.62, 0.045, 2.5, 0.07, { t: 0.4 + i / 20, from: [0, 0.6, 0.8] }))
+  const batten = add(new Part(slats, { color: '#a5683a', tex: 'wood', tile: 1.2, vary: true, rough: 0.55, settle: 0.3, bevel: 0.01 }))
+  const life = rooms(F0, F1), fit = fittings(F2), plot = garden(), mix1 = mixer(MIXER); scene.add(life.group, fit.group, plot.group, mix1.group, street())
   const rails: Piece[] = [box(-2.8, F1 + 1, 6.58, 7.2, 0.05, 0.05, { t: 0.9 })]
   for (let i = 0; i < 60; i++) rails.push(box(-6.35 + i * 0.12, F1 + 0.5, 6.58, 0.02, 1, 0.02, { t: i / 70, grow: true }))
   for (const x of [-6.36, 0.76]) { rails.push(box(x, F1 + 1, 5.8, 0.05, 0.05, 1.6, { t: 0.9 })); for (let i = 0; i < 13; i++) rails.push(box(x, F1 + 0.5, 6.5 - i * 0.12, 0.02, 1, 0.02, { t: 0.6 + i / 40, grow: true })) }
   const rail = add(new Part(rails, bronze))
-  const spots = add(new Part([-4.6, -0.6].map((x) => box(x, F1 - 0.27, 5.7, 0.16, 0.02, 0.16)), { color: '#fff', glow: '#ffc27a' }), false)
+  const spots = add(new Part([-4.6, -0.6].map((x) => box(x, F1 - 0.28, 5.7, 0.16, 0.02, 0.16)), { color: '#fff', glow: '#ffc27a', tex: 'plaster' }), false)
 
   // ---- garden, and a charpai to sit on
   const paving: Piece[] = [box(0, 0.3, 5.65, 3.4, 0.15, 1.5, { from: [0, 1, 0] }), box(0, 0.1, 6.1, 3.9, 0.2, 1.4, { t: 0.05, from: [0, 1, 0] })]
   for (let j = 0; j < 7; j++) for (let i = 0; i < 4; i++) paving.push(box((i - 1.5) * 0.84, 0.03, 7.2 + j * 0.84, 0.81, 0.07, 0.81, { t: 0.1 + j / 9 + R() * 0.08, from: [0, 1.6, 0], tint: r(0.88, 1.08) }))
-  const path = add(new Part(paving, { color: '#b9aa95', grain: 0.18, scale: 4, settle: 0.2 }))
+  const path = add(new Part(paving, { color: '#bdae99', tex: 'concrete', tile: 1.6, vary: true, settle: 0.2, bevel: 0.015 }))
   const cot: Piece[] = []
   for (const x of [-1, 1]) for (const z of [-0.5, 0.5]) cot.push(box(-8.6 + x, 0.27, 8.4 + z, 0.1, 0.55, 0.1))
   for (const s of [-1, 1]) cot.push(box(-8.6, 0.45, 8.4 + s * 0.5, 2, 0.08, 0.08), box(-8.6 + s, 0.45, 8.4, 0.08, 0.08, 1))
   for (let i = 0; i < 22; i++) cot.push(box(-9.55 + i * 0.09, 0.47, 8.4, 0.045, 0.02, 0.98, { tint: 2.1 }))
-  const charpai = add(new Part(cot.map((q, i) => ({ ...q, tint: q.tint ?? 1, t: i / 40, from: [0, 1, 0] as V3 })), { color: '#7d4e2c', grain: 0.3, scale: 5 }))
+  const charpai = add(new Part(cot.map((q, i) => ({ ...q, tint: q.tint ?? 1, t: i / 40, from: [0, 1, 0] as V3 })), { color: '#7d4e2c', tex: 'wood', tile: 0.8, vary: true }))
 
   // thin things are lit the same from both sides, or half of them would be black
   const UNFLIPPED = 'vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;'
 
   // leaves: one small card each, swaying. A spot is [x, z, bottom, width, height].
-  const leafy = (n: number, places: number[][], colour: string, size: number, grow: { value: number }, mid: V3) => {
-    const m = new THREE.MeshStandardMaterial({ color: colour, side: THREE.DoubleSide, roughness: 0.8 }), dm = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, side: THREE.DoubleSide })
+  const twig = sprig()
+  const leafy = (n: number, places: number[][], colour: string, size: number, grow: { value: number }, mid: V3, tips?: V3[]) => {
+    const m = new THREE.MeshStandardMaterial({ color: colour, map: twig, alphaTest: 0.42, side: THREE.DoubleSide, roughness: 0.75 }), dm = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: twig, alphaTest: 0.42, side: THREE.DoubleSide })
     const patch = (sh: THREE.WebGLProgramParametersWithUniforms) => {
       Object.assign(sh.uniforms, { uTime: world.time, uGrow: grow, uMid: { value: new THREE.Vector3(...mid) } })
-      sh.vertexShader = 'uniform float uTime, uGrow; uniform vec3 uMid;\n' + sh.vertexShader.replace('#include <defaultnormal_vertex>', '#include <defaultnormal_vertex>\n transformedNormal = normalize(normalMatrix * (normalize(instanceMatrix[3].xyz - uMid) + .3 * (instanceMatrix * vec4(objectNormal, 0.)).xyz * sign(instanceMatrix[1].y)));').replace('#include <begin_vertex>', '#include <begin_vertex>\n vec3 o = instanceMatrix[3].xyz; transformed *= uGrow; transformed.xy += .3 * sin(uTime * 1.6 + o.x * .7 + o.z * .9 + vec2(0., 1.3)) * uGrow;')
+      sh.vertexShader = 'uniform float uTime, uGrow; uniform vec3 uMid;\n' + sh.vertexShader.replace('#include <defaultnormal_vertex>', '#include <defaultnormal_vertex>\n transformedNormal = normalize(normalMatrix * (normalize(instanceMatrix[3].xyz - uMid) + .75 * (instanceMatrix * vec4(objectNormal, 0.)).xyz * sign(instanceMatrix[1].y)));').replace('#include <begin_vertex>', '#include <begin_vertex>\n vec3 o = instanceMatrix[3].xyz; transformed *= uGrow; transformed.xy += .3 * sin(uTime * 1.6 + o.x * .7 + o.z * .9 + vec2(0., 1.3)) * uGrow;')
       sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', UNFLIPPED)
     }
     m.onBeforeCompile = dm.onBeforeCompile = patch; m.customProgramCacheKey = () => 'leaf'; dm.customProgramCacheKey = () => 'leaf-depth'
-    const mesh = new THREE.InstancedMesh(new THREE.CircleGeometry(0.6, 4).scale(1, 0.55, 1), m, n * places.length), M = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), c = new THREE.Color(), at = new THREE.Vector3(), sz = new THREE.Vector3(), g = () => (R() + R() + R() - 1.5) * 0.9
+    const mesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1).translate(0, 0.35, 0), m, n * places.length), M = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), c = new THREE.Color(), hue = new THREE.Color(), at = new THREE.Vector3(), sz = new THREE.Vector3(), g = () => (R() + R() + R() - 1.5) * 0.9
     places.forEach(([x, z, base, wide, high], s) => {
       const blobs = Array.from({ length: 20 }, (_, i) => { const a = i * 2.4 + r(-0.5, 0.5), u = R(), w = wide * (1 - 0.75 * Math.abs(u - 0.4)) * r(0.3, 1); return [Math.cos(a) * w, base + high * u, Math.sin(a) * w] })
       for (let i = 0; i < n; i++) {
-        const b = blobs[(R() * 20) | 0], y = Math.max(0.03, b[1] + g() * high * 0.18)
-        mesh.setMatrixAt(s * n + i, M.compose(at.set(x + b[0] + g() * wide * 0.4, y, z + b[2] + g() * wide * 0.4), q.setFromEuler(e.set(r(-1.2, 1.2), r(0, 6.3), r(-0.6, 0.6))), sz.setScalar(size * r(0.7, 1.3))))
-        mesh.setColorAt(s * n + i, c.setScalar(r(0.55, 1.1) * mix(0.6, 1.15, clamp((y - base) / high))))
+        const b = tips ? tips[(R() * tips.length) | 0] : blobs[(R() * 20) | 0], loose = tips ? 0.13 : 0.4, y = Math.max(0.03, b[1] + g() * (tips ? 0.5 : high * 0.18))
+        mesh.setMatrixAt(s * n + i, M.compose(at.set(x + b[0] + g() * wide * loose, y, z + b[2] + g() * wide * loose), q.setFromEuler(e.set(r(-1.2, 1.2), r(0, 6.3), r(-0.6, 0.6))), sz.setScalar(size * r(0.7, 1.3))))
+        mesh.setColorAt(s * n + i, c.setScalar(r(0.55, 1.15) * mix(0.55, 1.15, clamp((y - base) / high))).multiply(hue.setRGB(r(0.85, 1.2), 1, r(0.7, 1))))
       }
     })
     mesh.customDepthMaterial = dm; mesh.castShadow = mesh.receiveShadow = true; mesh.frustumCulled = false
     scene.add(mesh)
   }
-  const trees = [[-15, -9, 1], [-20, -15, 1.25], [-11, -14, 0.95], [11.8, -8.5, 1.05], [17, -12, 1.2], [22, -5, 1], [4, -17, 1], [-4, -19, 1.1], [30, -17, 1.35], [-29, -20, 1.3]]
+  const trees = [[-15, -11.8, 1], [-20, -15, 1.25], [-11, -14, 0.95], [11.8, -11.8, 1.05], [17, -12, 1.2], [22, -5, 1], [4, -17, 1], [-4, -19, 1.1], [30, -17, 1.35], [-29, -20, 1.3]]
   const wood = trees.map(([x, z, s]) => {
-    const show = { value: 1 }, trunk = add(new Part([box(x, 2 * s, z, 0.32 * s, 4.4 * s, 0.32 * s, { grow: true })], { color: '#4d3d2f', grain: 0.4, scale: 4 }))
-    leafy(small ? 1300 : 5600, [[x, z, 2.7 * s, 2.7 * s, 5 * s]], '#6f8a40', small ? 0.38 : 0.27, show, [x, 4.4 * s, z])
+    const show = { value: 1 }, { wood: trunk, tips } = branches(s, r); trunk.position.set(x, 0, z); trunk.rotation.y = 0; scene.add(trunk)
+    leafy(small ? 1000 : 6000, [[x, z, 0, 2.7 * s, 6 * s]], '#c4c497', (small ? 0.78 : 0.4) * s, show, [x, 3.4 * s, z], tips)
     return { show, trunk, dir: Math.atan2(x, z) }
   })
   const hedge = { value: 0 }
-  leafy(small ? 170 : 520, [...[0, 1, 2, 3, 4, 5].map((i) => [-5.8 + i * 0.72, 5.35, 0.1, 0.42, 0.55]), ...[0, 1, 2, 3, 4].map((i) => [2.7 + i * 0.8, 5.45, 0.1, 0.42, 0.5]), ...Array.from({ length: 9 }, (_, i) => [-6.9, 4 - i, 0.1, 0.42, 0.6])], '#76963f', 0.1, hedge, [0, -3, 0])
+  leafy(small ? 120 : 330, [...[0, 1, 2, 3, 4, 5].map((i) => [-5.8 + i * 0.72, 5.35, 0.1, 0.42, 0.55]), ...[0, 1, 2, 3, 4].map((i) => [2.7 + i * 0.8, 5.45, 0.1, 0.42, 0.5]), ...Array.from({ length: 9 }, (_, i) => [-6.9, 4 - i, 0.1, 0.42, 0.6])], '#cddba0', 0.24, hedge, [0, -3, 0])
 
-  const blades = small ? 14000 : 90000, blade = new THREE.BufferGeometry(), bm = new THREE.MeshStandardMaterial({ color: '#7d9a45', side: THREE.DoubleSide, roughness: 0.9 })
+  const blades = small ? 14000 : 90000, blade = new THREE.BufferGeometry(), bm = new THREE.MeshStandardMaterial({ color: '#a3bd62', side: THREE.DoubleSide, roughness: 0.9 })
   blade.setAttribute('position', new THREE.Float32BufferAttribute([-0.011, 0, 0, 0.011, 0, 0, 0, 1, 0], 3)); blade.setAttribute('normal', new THREE.Float32BufferAttribute([0, 1, 0, 0, 1, 0, 0, 1, 0], 3))
   bm.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, { uTime: world.time, uGreen: world.green })
@@ -241,42 +269,24 @@ export function createHouse(canvas: HTMLCanvasElement, { small, calm }: { small:
     houses.push(box(x, h / 2, z, w, h, 9, { tint }), box(x + w * 0.2, h + 0.9, z, 2.4, 1.8, 3, { tint }))
     for (let f = 0; f < Math.floor(h / 3.2); f++) for (let k = 0; k < Math.floor(w / 2); k++) far.push(box(x - w / 2 + 1.2 + k * 1.9, 1.8 + 3.1 * f, z + 4.52, 1, 1.3, 0.1))
   }
-  add(new Part(houses, { color: '#c4a88c', grain: 0.2, scale: 0.5 }), false)
-  add(new Part(far, { color: '#6d5d4e' }), false)
-  const farLit = add(new Part(far.filter(() => R() < 0.4).map((q) => ({ ...q, size: [1.01, 1.31, 0.12] as V3 })), { color: '#8d7966', glow: '#ff9c4c' }), false)
+  add(new Part(houses, { color: '#c9b198', tex: 'plaster', tile: 5, grain: 1.6, bevel: 0 }), false)
+  add(new Part(far, { color: '#4e463e', tex: 'plaster', rough: 0.3 }), false)
+  const farLit = add(new Part(far.filter(() => R() < 0.4).map((q) => ({ ...q, size: [1.01, 1.31, 0.12] as V3 })), { color: '#8d7966', glow: '#ff9c4c', tex: 'plaster' }), false)
 
   // sand and block piles
   const heap = new THREE.Mesh(new THREE.ConeGeometry(2.6, 1.35, 40, 6), new THREE.MeshStandardMaterial({ color: '#c6a475', roughness: 1 })), hp = heap.geometry.attributes.position
   for (let i = 0; i < hp.count; i++) { const k = 1 + 0.12 * Math.sin(hp.getX(i) * 3 + hp.getZ(i) * 2); hp.setX(i, hp.getX(i) * k); hp.setZ(i, hp.getZ(i) * k) }
   heap.geometry.computeVertexNormals(); heap.position.set(-12.5, 0.6, 3); heap.castShadow = heap.receiveShadow = true
   scene.add(heap)
-  const pile = add(new Part(Array.from({ length: 120 }, (_, i) => box(8.8 + (i % 6) * 0.42, 0.12 + Math.floor(i / 30) * 0.2, 7 + (Math.floor(i / 6) % 5) * 0.42, 0.4, 0.2, 0.4, { t: i / 130, from: [0, 2.5, 0], tint: r(0.8, 1.1) })), { color: '#a5a197', grain: 0.2, scale: 7, joint: '#77736a' }))
+  const pile = add(new Part(Array.from({ length: 120 }, (_, i) => box(8.8 + (i % 6) * 0.42, 0.12 + Math.floor(i / 30) * 0.2, 7 + (Math.floor(i / 6) % 5) * 0.42, 0.4, 0.2, 0.4, { t: i / 130, from: [0, 2.5, 0], tint: r(0.8, 1.1) })), { color: '#a8a49a', tex: 'rough', tile: 0.7, vary: true, bevel: 0.016 }))
 
-  // ---- the truck, painted the way Pakistani trucks are
-  const RED = '#b3261e', YEL = '#f2b01e', GRN = '#0f6b4f', BLU = '#1d4f91'
-  const art = drawn(1024, 320, (c, w, h) => {
-    c.fillStyle = RED; c.fillRect(0, 0, w, h); c.lineWidth = 10; c.strokeStyle = YEL; c.strokeRect(12, 12, w - 24, h - 24)
-    for (let i = 0; i < 26; i++) for (const y of [34, h - 34]) { const x = 34 + i * 38; c.fillStyle = [YEL, GRN, '#fff', BLU][i % 4]; c.beginPath(); c.moveTo(x, y - 14); c.lineTo(x + 18, y); c.lineTo(x, y + 14); c.lineTo(x - 18, y); c.fill() }
-    for (const x of [150, w - 150]) {
-      for (let ring = 3; ring > 0; ring--) for (let i = 0; i < 12; i++) { const a = i * Math.PI / 6 + ring * 0.26; c.fillStyle = [YEL, '#fff', GRN, BLU][(ring + i) % 4]; c.beginPath(); c.ellipse(x + Math.cos(a) * ring * 24, h / 2 + Math.sin(a) * ring * 24, 19, 9, a, 0, 7); c.fill() }
-      c.fillStyle = YEL; c.beginPath(); c.arc(x, h / 2, 16, 0, 7); c.fill()
-    }
-    c.fillStyle = GRN; c.beginPath(); c.roundRect(278, 74, w - 556, h - 148, 44); c.fill(); c.strokeStyle = YEL; c.lineWidth = 7; c.stroke()
-    c.fillStyle = '#fff'; c.font = '800 112px system-ui, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('H&M', w / 2, h / 2 + 6)
-  })
-  const truck = new THREE.Group(), solid = (color: string, rough = 0.5, metal = 0.1) => new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: metal })
-  const put = (geo: THREE.BufferGeometry, mat: THREE.Material | THREE.Material[], x: number, y: number, z: number) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; truck.add(m); return m }
-  const red = solid(RED, 0.4), yellow = solid(YEL, 0.4), dark = solid('#1d1b1a', 0.8), screen = solid('#16222b', 0.08, 0.3), chrome = solid('#c8c8c8', 0.3, 0.8), panel = new THREE.MeshStandardMaterial({ map: art, roughness: 0.45 }), bed = new THREE.BoxGeometry(4.9, 1.15, 0.09)
-  for (const z of [-1.16, 1.16]) put(bed, [red, red, yellow, yellow, panel, panel], -0.9, 1.75, z)
-  put(new THREE.BoxGeometry(4.9, 0.14, 2.3), solid('#6b4a2f', 0.9), -0.9, 1.15, 0); put(new THREE.BoxGeometry(0.09, 1.7, 2.4), red, 1.55, 2, 0); put(new THREE.BoxGeometry(7, 0.22, 0.9), dark, 0, 0.86, 0)
-  put(new RoundedBoxGeometry(1.75, 1.75, 2.25, 4, 0.16), solid(GRN, 0.35), 2.6, 1.85, 0); put(new RoundedBoxGeometry(0.7, 0.85, 2, 4, 0.12), red, 3.6, 1.3, 0); put(new THREE.BoxGeometry(0.05, 0.72, 1.9), screen, 3.49, 2.2, 0); put(new THREE.BoxGeometry(0.95, 0.62, 2.28), screen, 2.75, 2.24, 0)
-  const crest = new THREE.Shape(); crest.moveTo(-1.2, 0); crest.lineTo(-1.35, 0.75); crest.quadraticCurveTo(-0.6, 0.55, 0, 1.15); crest.quadraticCurveTo(0.6, 0.55, 1.35, 0.75); crest.lineTo(1.2, 0)
-  put(new THREE.ExtrudeGeometry(crest, { depth: 0.09, bevelEnabled: false }), [yellow, red], 3.1, 2.7, 0).rotation.y = Math.PI / 2
-  for (let i = 0; i < 24; i++) put(new THREE.CylinderGeometry(0.012, 0.012, 0.3, 5), chrome, -3.2 + i * 0.2, 1, 1.18)
-  const wheels: THREE.Mesh[] = [], tyre = new THREE.CylinderGeometry(0.5, 0.5, 0.3, 28).rotateX(Math.PI / 2), hub = new THREE.CylinderGeometry(0.24, 0.24, 0.32, 6).rotateX(Math.PI / 2)
-  for (const x of [-2.4, -1.25, 2.75]) for (const z of [-0.98, 0.98]) wheels.push(put(tyre, dark, x, 0.5, z), put(hub, yellow, x, 0.5, z))
-  for (const z of [-0.75, 0.75]) put(new THREE.CylinderGeometry(0.15, 0.15, 0.06, 20).rotateZ(Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#fff3d6', emissive: '#ffd89a', emissiveIntensity: 2.2 }), 3.97, 1.35, z)
-  scene.add(truck)
+  const truck = createTruck(); truck.group.position.z = LANE; scene.add(truck.group)
+  // dust stays where the wheels raised it, so it works in both directions
+  const DUST = 70, dustA = new Float32Array(DUST * 4), dg = new THREE.BufferGeometry(); for (let i = 0; i < DUST; i++) dustA.set([-52 + (i / DUST) * 112, r(0, 1), r(-1, 1), r(0.6, 1.3)], i * 4)
+  dg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(DUST * 3), 3)); dg.setAttribute('a', new THREE.BufferAttribute(dustA, 4))
+  const dustU = { uX: { value: -99 }, uC: { value: new THREE.Color('#c9ab88') }, uH: { value: 1 }, uGo: { value: 0 } }, dust = new THREE.Points(dg, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: dustU,
+    vertexShader: `attribute vec4 a; uniform float uX, uH, uGo; varying float o; void main(){ float age = (uX - a.x) / 9.; o = step(0., age) * smoothstep(0., .08, age) * pow(clamp(1. - age, 0., 1.), 1.6) * uGo; vec4 p = viewMatrix * vec4(a.x - age * 1.2, .3 + age * 1.1 * a.w, ${LANE.toFixed(1)} + a.z * (1. + age), 1.); gl_Position = projectionMatrix * p; gl_PointSize = uH * (.7 + age * 2.6) * a.w / -p.z; }`,
+    fragmentShader: `uniform vec3 uC; varying float o; void main(){ float d = length(gl_PointCoord - .5) * 2.; gl_FragColor = vec4(uC, o * .3 * pow(max(0., 1. - d), 1.5)); }` })); dust.frustumCulled = false; scene.add(dust)
 
   // ---- the bags
   const paper = drawn(512, 300, (c, w, h) => {
@@ -284,38 +294,48 @@ export function createHouse(canvas: HTMLCanvasElement, { small, calm }: { small:
     for (let i = 0; i < 900; i++) { c.fillStyle = `rgba(${R() < 0.5 ? '90,60,30' : '255,235,200'},.05)`; c.fillRect(R() * w, R() * h, 40 * R(), 3) }
     c.fillStyle = '#8c3323'; c.fillRect(0, 34, w, 26); c.fillRect(0, h - 60, w, 26); c.textAlign = 'center'; c.font = '800 88px system-ui, sans-serif'; c.fillText('CEMENT', w / 2, 170); c.font = '700 44px system-ui, sans-serif'; c.fillText('50 kg', w / 2, 222)
   })
-  const bags = new THREE.InstancedMesh(new RoundedBoxGeometry(0.74, 0.15, 0.44, 3, 0.06), new THREE.MeshStandardMaterial({ map: paper, roughness: 0.85 }), BAGS)
+  // a full paper bag: fat in the middle, pinched at the ends, never quite flat
+  const sack = () => {
+    const g = new RoundedBoxGeometry(0.75, 0.17, 0.45, 8, 0.07), p = g.attributes.position
+    for (let i = 0; i < p.count; i++) { const x = p.getX(i) / 0.375, z = p.getZ(i) / 0.225, y = p.getY(i), fat = 1 - 0.34 * Math.abs(x) ** 5 - 0.22 * Math.abs(z) ** 4; p.setY(i, y * fat + 0.006 * Math.sin(x * 7 + z * 3)); p.setZ(i, p.getZ(i) * (1 - 0.05 * x * x + 0.03 * Math.cos(x * 9))) }
+    g.computeVertexNormals(); return g
+  }
+  const bags = new THREE.InstancedMesh(sack(), new THREE.MeshStandardMaterial({ map: paper, roughness: 0.82 }), BAGS)
   bags.castShadow = bags.receiveShadow = true; bags.frustumCulled = false
   scene.add(bags)
-  const turned = Array.from({ length: BAGS }, () => r(-0.05, 0.05)), pallet = add(new Part([box(STACK[0], 0.06, STACK[1], 2.4, 0.12, 1.4)], { color: '#a67c4c', grain: 0.3, scale: 5 }))
-  const home = (i: number) => [STACK[0] - 0.76 + (i % 3) * 0.76, 0.2 + Math.floor(i / 9) * 0.145, STACK[1] - 0.45 + (Math.floor(i / 3) % 3) * 0.45]
-  const onBed = (i: number) => [-2.7 + (i % 6) * 0.76, 1.3 + Math.floor(i / 24) * 0.145, -0.7 + (Math.floor(i / 6) % 4) * 0.46]
-  // where each bag ends up: footings, then columns and slabs, then walls, then plaster
-  const goal = (i: number, s: number) => s < 1 ? [XS[i % 4], 0.4, ZS[(i * 2) % 3]] : s < 2 ? [XS[i % 4], i % 2 ? F1 : F2, ZS[(i * 2) % 3]] : s < 3 ? [mix(-5.5, 5.5, (i * 0.37) % 1), i % 2 ? 2 : 5, 4.4] : [mix(-5.5, 5.5, (i * 0.61) % 1), i % 2 ? 3 : 6, 4.6]
+  const turned = Array.from({ length: BAGS }, () => r(-0.05, 0.05)), ply2 = { color: '#a67c4c', tex: 'wood', tile: 0.8, vary: true }
+  const pallets = STACKS.map(() => { const q: Piece[] = []; for (let i = 0; i < 6; i++) q.push(box(0, 0.115, -0.6 + i * 0.24, 2.36, 0.025, 0.19)); for (const x of [-1.1, 0, 1.1]) { q.push(box(x, 0.055, 0, 0.12, 0.09, 1.4)); q.push(box(x, 0.01, 0, 0.14, 0.02, 1.4)) } return add(new Part(q, ply2)) })
+  const loads = STACKS.map(() => new THREE.Vector3()), inPile = (i: number): V3 => { const k = i % 36; return [-0.76 + (k % 3) * 0.76, 0.21 + Math.floor(k / 9) * 0.152, -0.45 + (Math.floor(k / 3) % 3) * 0.45] }
+  // The crane's round trip, in the truck's own space: [time, x, height of the pallet, z]
+  const g0 = [STACKS[0][0] - STOP, STACKS[0][1] - LANE], g1 = [STACKS[1][0] - STOP, STACKS[1][1] - LANE], HOOK = 1.55
+  const TRIP = [[0, -0.6, 2.1, 0], [0.07, DROP[0][0], BED, 0], [0.18, DROP[0][0], 2.7, 0], [0.34, g0[0], 2.7, g0[1]], [0.45, g0[0], 0, g0[1]], [0.52, g0[0], 1.6, g0[1]], [0.62, DROP[1][0], BED, 0], [0.7, DROP[1][0], 2.7, 0], [0.84, g1[0], 2.7, g1[1]], [0.94, g1[0], 0, g1[1]], [1, g1[0], 1.4, g1[1]]]
+  const trip = (k: number): V3 => { let i = 0; while (i < TRIP.length - 2 && k > TRIP[i + 1][0]) i++; const a = TRIP[i], b = TRIP[i + 1], q = ease(seg(k, a[0], b[0])); return [mix(a[1], b[1], q), mix(a[2], b[2], q), mix(a[3], b[3], q)] }
   const bM = new THREE.Matrix4(), bq = new THREE.Quaternion(), be = new THREE.Euler(), bv = new THREE.Vector3(), bs = new THREE.Vector3()
 
-  const lamps = [[-4, 5.6, 2.4, 26], [-0.5, 5.6, 2.4, 26], [4.2, 2.6, 2.6, 22], [-4, 2.6, 2.6, 22], [-4.6, 3.1, 5.7, 7], [-0.6, 3.1, 5.7, 7]].slice(small ? 2 : 0).map(([x, y, z, power]) => {
+  const lamps = [[-4, 5.6, 2.4, 26], [-0.5, 5.6, 2.4, 26], [4.2, 2.6, 2.6, 22], [-4, 2.6, 2.6, 22], [0.5, 2.6, 2.4, 13], [-4.6, 3.1, 5.7, 7], [-0.6, 3.1, 5.7, 7]].slice(small ? 2 : 0).map(([x, y, z, power]) => {
     const light = new THREE.PointLight('#ffa45c', 0, 11, 2); light.position.set(x, y, z); scene.add(light)
     return { light, power }
   })
 
   // ---- drawing
-  let composer: EffectComposer | null = null, bloom: UnrealBloomPass | null = null, ratio = Math.min(devicePixelRatio, small ? 1.6 : 2)
+  let composer: EffectComposer | null = null, ao: GTAOPass | null = null, bloom: UnrealBloomPass | null = null, ratio = Math.min(devicePixelRatio, small ? 1.6 : 2)
   if (!small) {
-    composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 }))
-    composer.addPass(new RenderPass(scene, camera)); composer.addPass(bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.1, 0.5, 0.95)); composer.addPass(new OutputPass())
+    composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4, depthTexture: new THREE.DepthTexture(1, 1, THREE.UnsignedIntType) }))
+    composer.addPass(new RenderPass(scene, camera))
+    ao = new GTAOPass(scene, camera, 1, 1); ao.setGBuffer(composer.readBuffer.depthTexture!, undefined); ao.updateGtaoMaterial({ radius: 0.55, distanceExponent: 1.4, thickness: 1.2, scale: 1.15, samples: 16 }); ao.updatePdMaterial({ radius: 6, samples: 12 }); ao.blendIntensity = 0.9; composer.addPass(ao); composer.addPass(bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.1, 0.5, 0.95)); composer.addPass(new OutputPass())
   }
   const resize = () => {
     const W = canvas.clientWidth || 1, H = canvas.clientHeight || 1, a = W / H
-    renderer.setPixelRatio(ratio); renderer.setSize(W, H, false); composer?.setPixelRatio(ratio); composer?.setSize(W, H)
     camera.aspect = a; camera.fov = a >= 1.6 ? 36 : Math.min(58, 2 * Math.atan(Math.tan(18 * Math.PI / 180) * 1.6 / a) * 180 / Math.PI)
     // leave room for the words: left on wide screens, below on tall ones
     if (a > 1) camera.setViewOffset(W, H, -W * 0.13, 0, W, H); else camera.setViewOffset(W, H, 0, H * 0.17, W, H)
+    dustU.uH.value = (H * ratio) / (2 * Math.tan((camera.fov * Math.PI) / 360))
+    renderer.setPixelRatio(ratio); renderer.setSize(W, H, false); composer?.setPixelRatio(ratio); composer?.setSize(W, H)
   }
   const eye = [0, 0, 0, 0, 0, 0], state = { t: 0, yaw: 0, pitch: 0, dragYaw: 0, dragPitch: 0, own: 4 }
 
   // s is how much of the house stands: 1 foundation, 2 frame, 3 blocks, 4 finished
-  function build(s: number, t: number) {
+  function build(s: number, t: number, dt: number) {
     const during = (p: Part, a: number, b: number, c = 99, d = 100) => p.set(Math.min(seg(s, a, b), 1 - seg(s, c, d)))
     during(footings, 0.05, 0.7); during(starters, 0.4, 0.95); during(boards, 0.2, 0.55, 1, 1.12)
     during(plinth, 1, 1.15); during(cols1, 1.04, 1.36); during(props1, 1.3, 1.48, 2, 2.2); during(slab1, 1.42, 1.6)
@@ -323,22 +343,28 @@ export function createHouse(canvas: HTMLCanvasElement, { small, calm }: { small:
     during(pile, 1.9, 2.05, 2.7, 3); during(brickwork, 2.08, 2.95); during(scaffold, 2.42, 2.6, 3.42, 3.6); during(decks, 2.5, 2.66, 3.38, 3.52)
     const up = seg(s, 3.02, 3.4)
     plaster.set(up > 0 ? 1 : 0); plaster.clip.value = up === 1 ? 999 : mix(-0.6, 10.4, up)
-    during(brick, 3.3, 3.62); during(frame, 3.42, 3.66); during(glass, 3.42, 3.66); during(door, 3.55, 3.7); during(rail, 3.5, 3.7); during(path, 3.6, 3.85); during(charpai, 3.85, 3.97)
+    during(brick, 3.3, 3.62); during(frame, 3.42, 3.66); during(glass, 3.42, 3.66); during(door, 3.55, 3.7); during(rail, 3.5, 3.7); during(path, 3.6, 3.85); during(charpai, 3.85, 3.97); during(trim, 3.3, 3.55); during(batten, 3.5, 3.72)
+    life.group.visible = s > 3.6; for (const [g, a] of [[fit.group, 3.7], [plot.group, 3.6]] as const) { const k = ease(seg(s, a, a + 0.14)); g.visible = k > 0; g.scale.y = Math.max(0.001, k) }
     inside.set(s > 3.4 ? 1 : 0); curtains.set(s > 3.66 ? 1 : 0); spots.set(s > 3.6 ? 1 : 0)
     world.green.value = ease(seg(s, 3.55, 4)); lawn.visible = world.green.value > 0; hedge.value = ease(seg(s, 3.7, 4)); world.roof.value = seg(s, 1.45, 1.6) * 0.6 + seg(s, 2.2, 2.9) * 0.4
     const sand = 1 - ease(seg(s, 2.6, 3.6)); heap.visible = sand > 0; heap.scale.setScalar(Math.max(sand, 0.001))
 
-    // the truck comes, waits and goes
-    const x = mix(mix(-62, STOP, 1 - (1 - seg(t, 0.8, 1.3)) ** 2), 70, seg(t, 1.85, 2.5) ** 2), un = seg(t, 1.32, 1.82), rewind = t < 1
-    truck.visible = t > 0.75 && t < 2.6; truck.position.set(x, calm ? 0 : Math.sin(x * 2.1) * 0.012, LANE)
-    for (const w of wheels) w.rotation.z = -x / 0.5
-    pallet.set(s < 3.55 && !(rewind && t < 0.6) ? 1 : 0)
-    const used = seg(s, 0.1, 3.5) * (BAGS + 6)
+    // the truck comes, its crane lifts the bags down, and it goes
+    const rewind = t < 1, x = mix(mix(-64, STOP, 1 - (1 - seg(t, 0.78, 1.2)) ** 2.4), 78, seg(t, 1.74, 2.5) ** 2), un = seg(t, 1.24, 1.7)
+    truck.group.visible = t > 0.74 && t < 2.6; const v = truck.drive(x, dt, calm), h = trip(un), carry = un > 0.07 && un < 0.45 ? 0 : un > 0.62 && un < 0.94 ? 1 : -1, sway = calm ? 0 : 0.035 * Math.sin(world.time.value * 1.7)
+    if (un <= 0 || un >= 1) { const k = ease(seg(t, 1.7, 1.76)), a = trip(1); truck.reach(un >= 1 ? mix(a[0], -0.6, k) : -0.6, (un >= 1 ? mix(a[1], 2.1, k) : 2.1) + HOOK, un >= 1 ? mix(a[2], 0, k) : 0, false, 0) } else truck.reach(h[0] + sway * 0.5, h[1] + HOOK, h[2], carry >= 0, sway)
+    dust.visible = truck.group.visible; dustU.uX.value = x - 2; dustU.uGo.value += (Math.min(1, Math.abs(v) / 5) - dustU.uGo.value) * Math.min(1, dt * 3)
+    const used = seg(s, 0.05, 3.4) * (BAGS + 3), site = s < 3.5 && t > 0.74
+    loads.forEach((L, i) => {
+      if (un >= (i ? 0.94 : 0.45)) L.set(STACKS[i][0], 0, STACKS[i][1]); else if (carry === i) L.set(x + h[0], h[1], LANE + h[2]); else L.set(x + DROP[i][0], BED, LANE)
+      pallets[i].mesh.position.copy(L); pallets[i].set(site && used < (i ? BAGS + 2 : BAGS / 2 + 1) + (i ? 0 : 3) ? 1 : 0)
+    })
+    mix1.group.visible = !rewind && t > 1.05 && s < 3.45; mix1.group.scale.setScalar(Math.max(0.001, ease(seg(t, 1.05, 1.15)) * (1 - ease(seg(s, 3.3, 3.45))))); mix1.drum.rotation.y = world.time.value * 1.6
     for (let i = 0; i < BAGS; i++) {
-      const H = home(i), B = onBed(i), off = ease(clamp(un * 1.5 - (1 - i / BAGS) * 0.5)), away = rewind ? 0 : ease(clamp((used - (BAGS - i)) / 6)), G = goal(i, s)
-      let px = mix(x + B[0], H[0], off), py = mix(B[1], H[1], off) + Math.sin(off * Math.PI) * 1.6, pz = mix(LANE + B[2], H[2], off), k = t < 0.75 ? 0 : 1
-      if (away > 0) { px = mix(px, G[0], away); py = mix(py, G[1], away) + Math.sin(away * Math.PI) * 3.2; pz = mix(pz, G[2], away); k = 1 - seg(away, 0.82, 1) }
-      bags.setMatrixAt(i, bM.compose(bv.set(px, py, pz), bq.setFromEuler(be.set(away * 5, turned[i] + away * 3, off * (1 - off) * 3)), bs.setScalar(Math.max(k, 0.0001))))
+      // bags leave the pile from the top, one after another, and are tipped into the mixer
+      const p = inPile(i), L = loads[i < 36 ? 0 : 1], turnOut = i < 36 ? 35 - i : 107 - i, away = rewind ? 0 : ease(clamp((used - turnOut) / 2.2)), M = mix1.mouth
+      const px = mix(L.x + p[0], M[0], away), py = mix(L.y + p[1], M[1], away) + Math.sin(away * Math.PI) * 0.75, pz = mix(L.z + p[2], M[2], away), k = site ? 1 - seg(away, 0.86, 1) : 0
+      bags.setMatrixAt(i, bM.compose(bv.set(px, py, pz), bq.setFromEuler(be.set(0, turned[i] + away * 1.2, -away * 1.25)), bs.setScalar(Math.max(k, 0.0001))))
     }
     bags.instanceMatrix.needsUpdate = true
   }
@@ -359,23 +385,24 @@ export function createHouse(canvas: HTMLCanvasElement, { small, calm }: { small:
       const s = t < 1 ? 4 * (1 - ease(seg(t, 0.06, 0.82))) : t >= 7 ? mix(4, state.own, free) : t < 2 ? 0 : clamp(Math.floor(t) - 2 + ease(clamp((t % 1) * 1.25)), 0, 4)
       if (free < 0.5 && !holding) { const back = Math.exp(-dt * 2.4); state.dragYaw *= back; state.dragPitch *= back }
       if (!calm) world.time.value = now
-      build(s, t)
+      build(s, t, dt)
       let i = 0
       while (i < DAY.length - 2 && t > DAY[i + 1][0]) i++
       if (t >= 7) sky.set('dusk', 'noon', free * seg(s, 3.95, 3.5)); else sky.set(DAY[i][1], DAY[i + 1][1], ease(seg(t, DAY[i][0], DAY[i + 1][0])))
       const dusk = seg(sky.night.value, 0.1, 0.7), on = dusk * seg(s, 3.65, 3.95)
       for (const { light, power } of lamps) light.intensity = power * on
-      inside.material.emissiveIntensity = 0.62 * on; curtains.material.emissiveIntensity = 0.4 * on; spots.material.emissiveIntensity = 5 * on; farLit.material.emissiveIntensity = 0.8 * dusk
+      inside.material.emissiveIntensity = 0.62 * on; curtains.material.emissiveIntensity = 0.4 * on; spots.material.emissiveIntensity = 5 * on; farLit.material.emissiveIntensity = 0.8 * dusk; life.glow.emissiveIntensity = 2.6 * on; fit.glow.emissiveIntensity = plot.glow.emissiveIntensity = 3.2 * on
 
       along(t, eye)
       const far = camera.aspect < 1 ? 1.38 : 1, dx = (eye[0] - eye[3]) * far, dy = (eye[1] - eye[4]) * far, dz = (eye[2] - eye[5]) * far, rad = Math.hypot(dx, dy, dz)
       const yaw = Math.atan2(dx, dz) + (calm ? 0 : state.yaw) + (free > 0.5 ? state.dragYaw : clamp(state.dragYaw, -0.7, 0.7)), pitch = clamp(Math.asin(dy / rad) + (calm ? 0 : state.pitch) + state.dragPitch, -0.15, 1.2)
       camera.position.set(eye[3] + rad * Math.sin(yaw) * Math.cos(pitch), Math.max(0.6, eye[4] + rad * Math.sin(pitch)), eye[5] + rad * Math.cos(yaw) * Math.cos(pitch))
       camera.lookAt(eye[3], eye[4], eye[5])
-      // walking round the house, trees step out of the way
-      for (const w of wood) { const gone = free * seg(Math.cos(w.dir - yaw), 0.6, 0.85); w.show.value = 1 - gone; w.trunk.set(1 - gone) }
+      // walking round the house, trees and garden walls step out of the way
+      const { x: cx, z: cz } = camera.position; [-cx - 14, cx - 14, -cz - 6].forEach((out, i) => { const h = 1 - free * seg(out, 0, 3); plot.sides[i].visible = h > 0.02; plot.sides[i].scale.y = Math.max(h, 0.02) })
+      for (const w of wood) { const gone = free * seg(Math.cos(w.dir - yaw), 0.6, 0.85); w.show.value = 1 - gone; w.trunk.visible = gone < 0.98; w.trunk.scale.setScalar(Math.max(0.01, 1 - gone)) }
       if (bloom) bloom.strength = 0.06 + 0.3 * dusk
-      if (composer) composer.render(dt); else renderer.render(scene, camera)
+      if (composer) { composer.readBuffer = composer.renderTarget2; composer.writeBuffer = composer.renderTarget1; composer.render(dt) } else renderer.render(scene, camera)
 
       // a slow device gets fewer pixels, not a slower story
       drawnFrames++; slow = dt > 0.045 ? slow + 1 : Math.max(0, slow - 1)

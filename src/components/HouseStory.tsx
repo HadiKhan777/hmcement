@@ -106,7 +106,7 @@ export default function HouseStory() {
         </div>
       </header>
       {CHAPTERS.map((c, i) => (
-        <section key={c.title} className={i === 3 ? 'part long' : 'part'} data-part>
+        <section key={c.title} className={i === 3 ? 'part long' : i ? 'part' : 'part slow'} data-part>
           <div className="words">
             <h2>{c.title}</h2>
             <p>{c.text}</p>

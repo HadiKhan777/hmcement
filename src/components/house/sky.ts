@@ -1,5 +1,6 @@
 // Sky, sun, fog and reflections for one long day, set by a position between moods.
 import * as THREE from 'three'
+import { NOISE, world } from './kit'
 import { Sky } from 'three/examples/jsm/objects/Sky.js'
 
 const MOODS = {
@@ -14,15 +15,18 @@ type State = Record<string, number> & { [k in Cols]: never }
 
 export function createSky(renderer: THREE.WebGLRenderer, scene: THREE.Scene, shadow: number) {
   const sky = new Sky(); sky.scale.setScalar(4000); sky.renderOrder = -3; sky.frustumCulled = false; scene.add(sky)
-  const night = { value: 0 }
+  const night = { value: 0 }, cloud = new THREE.Color()
   const dome = new THREE.Mesh(new THREE.SphereGeometry(1500, 32, 16), new THREE.ShaderMaterial({
-    side: THREE.BackSide, depthWrite: false, transparent: true, fog: false, uniforms: { n: night },
+    side: THREE.BackSide, depthWrite: false, transparent: true, fog: false, uniforms: { n: night, uTime: world.time, uCloud: { value: cloud } },
     vertexShader: 'varying vec3 d; void main(){ d = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
-    fragmentShader: `uniform float n; varying vec3 d; float h(vec3 p){ return fract(sin(dot(p, vec3(12.98, 78.23, 37.72))) * 43758.5); }
+    fragmentShader: NOISE + `uniform float n, uTime; uniform vec3 uCloud; varying vec3 d; float h(vec3 p){ return fract(sin(dot(p, vec3(12.98, 78.23, 37.72))) * 43758.5); }
       void main(){ float y = max(d.y, 0.); float w = smoothstep(-.4, 1., dot(normalize(d.xz), vec2(-.93, .37)));
         vec3 c = mix(mix(vec3(.13, .12, .24), vec3(.95, .36, .16), w), vec3(.02, .04, .13), pow(smoothstep(0., .55, y), .62));
         vec3 q = floor(d * 420.); c += vec3(.8, .85, 1.) * step(.9984, h(q)) * smoothstep(.12, .4, y) * h(q + 1.);
-        gl_FragColor = vec4(c, smoothstep(0., .7, n)); }`,
+        float na = smoothstep(0., .7, n);
+        vec2 p = d.xz / (max(d.y, 0.) + .16) * 1.5 + uTime * .004; float f = fbm(vec3(p, 1.)) * .7 + fbm(vec3(p * 3.1, 4.)) * .3, g = fbm(vec3(p + vec2(.12, .05), 1.)) * .7 + fbm(vec3(p * 3.1 + vec2(.3, .1), 4.)) * .3;
+        float ca = smoothstep(.5, .74, f) * smoothstep(.02, .2, d.y) * .8; vec3 cc = uCloud * (.72 + clamp((f - g) * 3., -.25, .5));
+        float al = ca + na * (1. - ca); gl_FragColor = vec4((cc * ca + c * na * (1. - ca)) / max(al, 1e-4), al); }`,
   }))
   dome.renderOrder = -2; dome.frustumCulled = false; scene.add(dome)
   const sun = new THREE.DirectionalLight(0xffffff, 3); sun.castShadow = true; sun.shadow.mapSize.set(shadow, shadow); sun.shadow.bias = -0.0003; sun.shadow.normalBias = 0.035
@@ -46,7 +50,7 @@ export function createSky(renderer: THREE.WebGLRenderer, scene: THREE.Scene, sha
       for (const s of [sky, sky2]) { const u = s.material.uniforms; u.turbidity.value = v('turb'); u.rayleigh.value = v('ray'); u.mieCoefficient.value = v('mie'); u.mieDirectionalG.value = 0.8; u.sunPosition.value.copy(dir(v('skyEl'), v('az'))) }
       sun.position.copy(dir(v('el'), v('az'))).multiplyScalar(80); sun.color.copy(col('sunC')); sun.intensity = v('sunI')
       hemi.color.copy(col('hemiS')); hemi.groundColor.copy(col('hemiG')); hemi.intensity = v('hemiI')
-      fog.color.copy(col('fogC')); fog.density = v('fogD'); renderer.toneMappingExposure = v('exp'); night.value = v('night'); scene.environmentIntensity = v('envI')
+      fog.color.copy(col('fogC')); cloud.copy(fog.color).lerp(c1.set('#ffffff'), 0.35).multiplyScalar(1.9 - 1.75 * v('night')); fog.density = v('fogD'); renderer.toneMappingExposure = v('exp'); night.value = v('night'); scene.environmentIntensity = v('envI')
       floor.material.color.copy(col('hemiG'))
       const key = v('skyEl') * 3 + v('az') + v('night') * 60
       if (Math.abs(key - made) > 5) { made = key; rt?.dispose(); rt = pmrem.fromScene(mini, 0, 1, 2500); scene.environment = rt.texture }
