@@ -11,9 +11,9 @@ export default function Navbar() {
   return (
     <nav className="top" aria-label="Main">
       <Link href="/" className="brand"><Image src="/favicon.png" alt="" width={30} height={30} />H&amp;M Company</Link>
-      <Link href="/products">Cement</Link>
-      <Link href="/track">Track order</Link>
-      <Link href="/cart">Cart{bags > 0 && ` (${bags})`}</Link>
+      <Link href="/products" prefetch={false}>Cement</Link>
+      <Link href="/track" prefetch={false}>Track order</Link>
+      <Link href="/cart" prefetch={false}>Cart{bags > 0 && ` (${bags})`}</Link>
     </nav>
   )
 }

@@ -44,9 +44,11 @@ function along(t: number, out: number[]) {
 const DAY: [number, Mood][] = [[0, 'dusk'], [0.1, 'dusk'], [0.5, 'late'], [0.95, 'dawn'], [2.2, 'dawn'], [3.2, 'noon'], [4.4, 'noon'], [5.4, 'late'], [6, 'late'], [6.55, 'dusk'], [7, 'dusk']]
 
 export type Frame = { t: number; blocks: number; ready: boolean; night: number }
-export type House = ReturnType<typeof createHouse>
+export type House = Awaited<ReturnType<typeof createHouse>>
 
-export function createHouse(canvas: HTMLCanvasElement, { small, calm }: { small: boolean; calm: boolean }) {
+export async function createHouse(canvas: HTMLCanvasElement, { small, calm }: { small: boolean; calm: boolean }) {
+  // the build is split into short pieces so a phone can still scroll and paint while it runs
+  const rest = () => new Promise<void>((go) => setTimeout(go, 0))
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: small, powerPreference: 'high-performance' })
   renderer.toneMapping = THREE.ACESFilmicToneMapping
   renderer.shadowMap.enabled = true
@@ -87,6 +89,7 @@ export function createHouse(canvas: HTMLCanvasElement, { small, calm }: { small:
   ground.receiveShadow = true
   scene.add(ground)
 
+  await rest()
   // ---- foundation
   const foot: Piece[] = [], bars: Piece[] = [], topBars: Piece[] = []
   ZS.forEach((z, i) => foot.push(box(0, 0.1, z, 12.9, 0.26, 0.8, { t: i * 0.15, grow: true }), box(0, 0.33, z, 12.5, 0.28, 0.36, { t: 0.55 + i * 0.12, grow: true })))
@@ -113,6 +116,7 @@ export function createHouse(canvas: HTMLCanvasElement, { small, calm }: { small:
   }
   const props1 = props(F0, F1 - F0 - 0.3), props2 = props(F1, F2 - F1 - 0.32)
 
+  await rest()
   // ---- blocks, then plaster over them. Holes are measured along each wall.
   const gFront = [[0.8, 3.2, 0.8, 2.6], [4.8, 7.2, 0, 2.6], [8.8, 11.2, 0.8, 2.6]], uFront = [[0.8, 6.8, 0, 2.6], [8.8, 11.2, 0.8, 2.6]], side = [[1.2, 3.2, 0.8, 2.6], [5.6, 7.6, 0.8, 2.6]]
   const blocks: Piece[] = [], skin: Piece[] = [], LEVELS: [number, number, number[][]][] = [[F0, F1 - 0.26, gFront], [F1, F2 - 0.28, uFront]]
@@ -150,6 +154,7 @@ export function createHouse(canvas: HTMLCanvasElement, { small, calm }: { small:
   }
   const scaffold = add(new Part(poles, { color: '#a3a5a4', tex: 'rough', tile: 0.6, bump: 0.3, rough: 0.4, metal: 0.6, settle: 0.3, bevel: 0.02 })), decks = add(new Part(planks, { ...ply, settle: 0.3 }))
 
+  await rest()
   // ---- finish: brick, frames, glass, door, balcony
   const brick = add(new Part(wall([2.2, 4.6], [6.24, 4.6], 0.02, F2 - 0.28, [[0.6, 3, 0.8 + F0, 2.6 + F0], [0.6, 3, 4.03, 5.83]], [0.23, 0.076], 0.16, true, (_, y) => ({ t: y * 0.9 + R() * 0.05, from: [r(-0.4, 0.4), 0.8, 1.6] as V3, tint: r(0.62, 1.2) })), { color: '#a9573c', tex: 'rough', tile: 0.4, vary: true, bump: 0.8, joint: '#c9bba9', bevel: 0.007 }))
   const frames: Piece[] = [], panes: Piece[] = [], timber: Piece[] = [], cloth: Piece[] = [], lit: Piece[] = []
@@ -194,7 +199,12 @@ export function createHouse(canvas: HTMLCanvasElement, { small, calm }: { small:
   // timber under the balcony and beside the door
   const slats: Piece[] = []; for (let i = 0; i < 46; i++) slats.push(box(-6.3 + i * 0.156, F1 - 0.255, 5.72, 0.14, 0.03, 1.72, { t: i / 60, from: [0, -0.4, 1] })); for (let i = 0; i < 9; i++) slats.push(box(-2.42 + i * 0.085, F0 + 1.35, 4.62, 0.045, 2.5, 0.07, { t: 0.4 + i / 20, from: [0, 0.6, 0.8] }))
   const batten = add(new Part(slats, { color: '#a5683a', tex: 'wood', tile: 1.2, vary: true, rough: 0.55, settle: 0.3, bevel: 0.01 }))
-  const life = rooms(F0, F1), fit = fittings(F2), plot = garden(), mix1 = mixer(MIXER); scene.add(life.group, fit.group, plot.group, mix1.group, street())
+  await rest()
+  const life = rooms(F0, F1)
+  await rest()
+  const fit = fittings(F2)
+  await rest()
+  const plot = garden(), mix1 = mixer(MIXER); scene.add(life.group, fit.group, plot.group, mix1.group, street())
   const rails: Piece[] = [box(-2.8, F1 + 1, 6.58, 7.2, 0.05, 0.05, { t: 0.9 })]
   for (let i = 0; i < 60; i++) rails.push(box(-6.35 + i * 0.12, F1 + 0.5, 6.58, 0.02, 1, 0.02, { t: i / 70, grow: true }))
   for (const x of [-6.36, 0.76]) { rails.push(box(x, F1 + 1, 5.8, 0.05, 0.05, 1.6, { t: 0.9 })); for (let i = 0; i < 13; i++) rails.push(box(x, F1 + 0.5, 6.5 - i * 0.12, 0.02, 1, 0.02, { t: 0.6 + i / 40, grow: true })) }
@@ -214,6 +224,7 @@ export function createHouse(canvas: HTMLCanvasElement, { small, calm }: { small:
   // thin things are lit the same from both sides, or half of them would be black
   const UNFLIPPED = 'vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;'
 
+  await rest()
   // leaves: one small card each, swaying. A spot is [x, z, bottom, width, height].
   const twig = sprig()
   const leafy = (n: number, places: number[][], colour: string, size: number, grow: { value: number }, mid: V3, tips?: V3[]) => {
@@ -288,6 +299,7 @@ export function createHouse(canvas: HTMLCanvasElement, { small, calm }: { small:
     vertexShader: `attribute vec4 a; uniform float uX, uH, uGo; varying float o; void main(){ float age = (uX - a.x) / 9.; o = step(0., age) * smoothstep(0., .08, age) * pow(clamp(1. - age, 0., 1.), 1.6) * uGo; vec4 p = viewMatrix * vec4(a.x - age * 1.2, .3 + age * 1.1 * a.w, ${LANE.toFixed(1)} + a.z * (1. + age), 1.); gl_Position = projectionMatrix * p; gl_PointSize = uH * (.7 + age * 2.6) * a.w / -p.z; }`,
     fragmentShader: `uniform vec3 uC; varying float o; void main(){ float d = length(gl_PointCoord - .5) * 2.; gl_FragColor = vec4(uC, o * .3 * pow(max(0., 1. - d), 1.5)); }` })); dust.frustumCulled = false; scene.add(dust)
 
+  await rest()
   // ---- the bags
   const print = (c: CanvasRenderingContext2D, w: number, h: number) => { c.fillRect(0, h * 0.09, w, h * 0.055); c.fillRect(0, h * 0.86, w, h * 0.055); c.textAlign = 'center'; c.font = `800 ${h * 0.3}px system-ui, sans-serif`; c.fillText('CEMENT', w / 2, h * 0.52); c.font = `700 ${h * 0.12}px system-ui, sans-serif`; c.fillText('PORTLAND  50 kg', w / 2, h * 0.72) }
   const crease = Array.from({ length: 90 }, () => [r(0, 1), r(0, 1), r(-0.16, 0.16), r(-0.09, 0.09), r(0.2, 1)])
@@ -302,8 +314,10 @@ export function createHouse(canvas: HTMLCanvasElement, { small, calm }: { small:
   { const p = sack.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i) / 0.375, z = p.getZ(i) / 0.225, y = p.getY(i), fat = 1 - 0.36 * Math.abs(x) ** 5 - 0.24 * Math.abs(z) ** 4; p.setY(i, y * fat + 0.007 * Math.sin(x * 7 + z * 3)); p.setZ(i, p.getZ(i) * (1 - 0.05 * x * x + 0.03 * Math.cos(x * 9))) } sack.computeVertexNormals() }
   const sackM = new THREE.MeshStandardMaterial({ map: paper, bumpMap: folds, bumpScale: 2.2, roughness: 0.86 })
   const bags = new THREE.InstancedMesh(sack, sackM, BAGS); bags.castShadow = bags.receiveShadow = true; bags.frustumCulled = false; scene.add(bags)
+  await rest()
   const truck = createTruck(sack, sackM, small); truck.group.position.z = LANE; scene.add(truck.group)
 
+  await rest()
   // ---- the men: four carry, one stands on the load and hands down, one drives
   const CREW = [{ cloth: '#c9c3b2', wrap: '#b4502c' }, { cloth: '#7f94a6', cap: '#efe9da', beard: '#2a211c', skin: '#7a4c32' }, { cloth: '#8c7a5c', wrap: '#e6dfcf', vest: '#4a3b2e' }, { cloth: '#5f6f62', cap: '#7c2f22', skin: '#9a6845' }]
   const crew = CREW.map((look, i) => { const bag = new THREE.Mesh(sack, sackM); bag.castShadow = true; const p = createPerson({ ...look, seed: i * 1.7 }, bag); scene.add(p.group); return { ...p, x: -12.6 + i * 0.9, z: 12.4 + (i % 2) * 0.5, face: 0, walked: i, speed: 0, step: i % 2, wait: i * 0.8, load: 0, job: '' } })
@@ -334,6 +348,7 @@ export function createHouse(canvas: HTMLCanvasElement, { small, calm }: { small:
     return { light, power }
   })
 
+  await rest()
   // ---- drawing
   let composer: EffectComposer | null = null, ao: GTAOPass | null = null, bloom: UnrealBloomPass | null = null, ratio = Math.min(devicePixelRatio, small ? 1.6 : 2)
   if (!small) {
@@ -393,6 +408,13 @@ export function createHouse(canvas: HTMLCanvasElement, { small, calm }: { small:
   return {
     count: COUNT,
     resize,
+    /** Compile every shader before the first frame, the hidden truck and men too, without holding up the page where the browser allows it. */
+    warm() {
+      sky.set(DAY[0][1], DAY[1][1], 0)
+      const hid: THREE.Object3D[] = []; scene.traverse((o) => { if (!o.visible) { hid.push(o); o.visible = true } })
+      const done = renderer.compileAsync(scene, camera); for (const o of hid) o.visible = false
+      return done.then(() => undefined)
+    },
     /** drag, in screen pixels */
     turn(dx: number, dy: number) { state.dragYaw -= dx * 0.0052; state.dragPitch = clamp(state.dragPitch + dy * 0.003, -0.2, 0.7) },
     point(x: number, y: number) { state.yaw = x * -0.05; state.pitch = y * 0.025 },

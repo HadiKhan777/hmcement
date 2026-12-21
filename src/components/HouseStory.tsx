@@ -72,10 +72,13 @@ export default function HouseStory() {
     fallback()
     addEventListener('scroll', fallback, { passive: true })
     const size = () => house.current?.resize()
-    import('./house/scene').then(({ createHouse }) => {
+    import('./house/scene').then(({ createHouse }) => createHouse(view, { small: innerWidth < 900 || matchMedia('(pointer: coarse)').matches, calm })).then((h) => {
+      if (!alive) { h.dispose(); return }
+      house.current = h
+      h.resize()
+      return house.current.warm()
+    }).then(() => {
       if (!alive) return
-      house.current = createHouse(view, { small: innerWidth < 900 || matchMedia('(pointer: coarse)').matches, calm })
-      house.current.resize()
       removeEventListener('scroll', fallback)
       addEventListener('resize', size)
       frame = requestAnimationFrame(loop)
@@ -96,7 +99,7 @@ export default function HouseStory() {
   return (
     <div className={`story${ready ? ' live' : ''}`} ref={root} data-tone="night" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onPointerLeave={up}>
       <div className="scene" aria-hidden="true">
-        {!ready && <div><Image src={`/house-${still + 1}.webp`} alt="" fill sizes="(max-aspect-ratio: 16/9) 178vh, 100vw" quality={75} priority /></div>}
+        {!ready && <div><Image src={`/house-${still + 1}.webp`} alt="" fill sizes="(max-width: 900px) 640px, (max-aspect-ratio: 16/9) 178vh, 100vw" quality={70} priority /></div>}
         <canvas ref={canvas} />
       </div>
       <header className="part first" data-part>
