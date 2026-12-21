@@ -54,17 +54,10 @@ const handleSubmit = async (e: React.FormEvent) => {
 
     const orderId = docRef.id
 
-    console.log('📧 Sending email...')
-    const emailRes = await fetch('/api/send-email', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ orderId }),
-    }).catch(() => null)
-
-    // The order is already saved here, so a failed email must not look like a failed order.
+    // Emails need a working sending domain; the order page and WhatsApp work without one.
+    fetch('/api/send-email', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ orderId }), keepalive: true }).catch(() => null)
     clearCart()
-    alert(emailRes?.ok ? `Order received. We have emailed your invoice. Your order number is ${orderId}` : `Order received, but we could not send the email. Please keep your order number: ${orderId}`)
-    router.push('/products')
+    router.push(`/order/${orderId}`)
   } catch (err: unknown) {
     if (err instanceof Error) {
       console.error('❌ Caught Error:', err.message)
