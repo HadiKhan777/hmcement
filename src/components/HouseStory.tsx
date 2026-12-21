@@ -99,7 +99,7 @@ export default function HouseStory() {
   return (
     <div className={`story${ready ? ' live' : ''}`} ref={root} data-tone="night" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onPointerLeave={up}>
       <div className="scene" aria-hidden="true">
-        {!ready && <div><Image src={`/house-${still + 1}.webp`} alt="" fill sizes="(max-width: 900px) 640px, (max-aspect-ratio: 16/9) 178vh, 100vw" quality={75} priority /></div>}
+        {!ready && <div><Image src={`/house-${still + 1}.webp`} alt="" fill sizes="(max-width: 900px) 360px, (max-aspect-ratio: 16/9) 178vh, 100vw" quality={75} priority /></div>}
         <canvas ref={canvas} />
       </div>
       <header className="part first" data-part>
