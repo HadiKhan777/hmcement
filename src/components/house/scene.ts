@@ -9,11 +9,12 @@ import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js'
 import { branches, fittings, garden, mixer, rooms, sprig, street } from './extras'
 import { Part, Piece, NOISE, drawn, rng, surface, wall, world } from './kit'
 import { createSky, Mood } from './sky'
-import { BED, DROP, createTruck } from './truck'
+import { createPerson } from './people'
+import { BED, LAYERS, TAIL, createTruck, slot } from './truck'
 
 type V3 = [number, number, number]
 const XS = [-6, -2, 2, 6], ZS = [-4.4, 0, 4.4], F0 = 0.45, F1 = 3.65, F2 = 6.85
-const BAGS = 72, STACKS = [[-11.4, 10.3], [-8.9, 10.3]], STOP = -8.6, LANE = 15.8, MIXER: V3 = [-6.6, 0, 8.6]
+const BAGS = 72, STACKS = [[-11.4, 10.3], [-8.9, 10.3]], STOP = -4.5, LANE = 15.8, MIXER: V3 = [-6.6, 0, 8.6]
 const clamp = (x: number, a = 0, b = 1) => Math.min(b, Math.max(a, x))
 const seg = (x: number, a: number, b: number) => clamp((x - a) / (b - a))
 const ease = (k: number) => k * k * (3 - 2 * k)
@@ -24,7 +25,7 @@ THREE.ShaderChunk.opaque_fragment += '\nif (!(dot(gl_FragColor.rgb, vec3(1.)) < 
 
 // Where the camera is as the story moves: [time, x, y, z, look x, look y, look z]
 const PATH = [
-  [0, -13, 3.3, 20.5, -1.4, 3.5, 0], [0.9, -17.5, 5, 22, -5, 0.8, 4], [1.22, 0.6, 1.5, 24.6, -7.6, 2.1, 15], [1.36, -2.6, 8.2, 26.2, -8.6, 2, 13.2], [1.7, -5, 9.6, 25.4, -9, 1.3, 12.4], [1.95, -14, 3.4, 20, -7, 0.8, 7],
+  [0, -13, 3.3, 20.5, -1.4, 3.5, 0], [0.9, -17.5, 5, 22, -5, 0.8, 4], [1.1, 6.6, 1.6, 27.6, -3.8, 2.5, 15.4], [1.24, 3.4, 1.9, 26.6, -4.2, 2.3, 15.2], [1.42, -17.6, 4.4, 24.6, -9.2, 1.7, 13.4], [1.76, -18.6, 3.7, 21.6, -9.4, 1.35, 12.6], [1.95, -14.5, 3.4, 20, -7, 0.8, 7],
   [2.35, -10.5, 6.5, 13, -1, 0, 1], [2.95, -7, 3.2, 12.5, 1, 0.8, 0], [3.45, 8, 1.7, 15, 0, 3.6, 0], [3.95, 16, 8.5, 15, 0, 3.8, 0],
   [4.4, 12.5, 2.2, 12, 2.5, 3.4, 2], [4.95, 1, 10, 20, 0, 3.4, 0], [5.45, -14, 5.2, 14.5, -2, 3.6, 1], [5.95, -12.5, 3.6, 20, -1.2, 3.4, 0],
   [6.28, -1.6, 2.6, 20, -0.4, 3.3, 0], [6.55, -0.3, 1.9, 18.2, -0.2, 3, 0], [6.95, -0.7, 1.75, 13.4, 0, 2.6, 0], [7.3, -13.5, 4.6, 20, 0, 3.3, 0], [9, -13.5, 4.6, 20, 0, 3.3, 0],
@@ -67,7 +68,7 @@ export function createHouse(canvas: HTMLCanvasElement, { small, calm }: { small:
     sh.fragmentShader = 'uniform float uGreen, uRoof; uniform sampler2D uSoil, uTar; varying vec3 vWp;\n' + NOISE + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
       float a = fbm(vWp * .22), b = fbm(vWp * 1.9), c = n3(vWp * 9.);
       vec4 s1 = texture2D(uSoil, vWp.xz / 2.6), s2 = texture2D(uSoil, vWp.zx / 7.3 + .4), t1 = texture2D(uTar, vWp.xz / 1.7);
-      vec3 soil = mix(vec3(.33, .225, .15), vec3(.52, .39, .27), clamp(a * .7 + b * .4, 0., 1.)) * (1. + 1.5 * (s1.b - .5) + .9 * (s2.b - .5));
+      vec3 soil = mix(vec3(.36, .225, .13), vec3(.57, .41, .26), clamp(a * .7 + b * .4, 0., 1.)) * (1. + 1.5 * (s1.b - .5) + .9 * (s2.b - .5));
       float rut = smoothstep(.35, .1, abs(abs(vWp.z - ${LANE}) - 1.)); 
       float lawn = step(vWp.z, 12.7) * step(abs(vWp.x), 17.) * step(-9., vWp.z);
       float grown = lawn * smoothstep(.0, .12, uGreen * 1.2 - length(vWp.xz) / 26. + .1 * b - .05);
@@ -280,8 +281,7 @@ export function createHouse(canvas: HTMLCanvasElement, { small, calm }: { small:
   scene.add(heap)
   const pile = add(new Part(Array.from({ length: 120 }, (_, i) => box(8.8 + (i % 6) * 0.42, 0.12 + Math.floor(i / 30) * 0.2, 7 + (Math.floor(i / 6) % 5) * 0.42, 0.4, 0.2, 0.4, { t: i / 130, from: [0, 2.5, 0], tint: r(0.8, 1.1) })), { color: '#a8a49a', tex: 'rough', tile: 0.7, vary: true, bevel: 0.016 }))
 
-  const truck = createTruck(); truck.group.position.z = LANE; scene.add(truck.group)
-  // dust stays where the wheels raised it, so it works in both directions
+    // dust stays where the wheels raised it, so it works in both directions
   const DUST = 70, dustA = new Float32Array(DUST * 4), dg = new THREE.BufferGeometry(); for (let i = 0; i < DUST; i++) dustA.set([-52 + (i / DUST) * 112, r(0, 1), r(-1, 1), r(0.6, 1.3)], i * 4)
   dg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(DUST * 3), 3)); dg.setAttribute('a', new THREE.BufferAttribute(dustA, 4))
   const dustU = { uX: { value: -99 }, uC: { value: new THREE.Color('#c9ab88') }, uH: { value: 1 }, uGo: { value: 0 } }, dust = new THREE.Points(dg, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: dustU,
@@ -289,27 +289,44 @@ export function createHouse(canvas: HTMLCanvasElement, { small, calm }: { small:
     fragmentShader: `uniform vec3 uC; varying float o; void main(){ float d = length(gl_PointCoord - .5) * 2.; gl_FragColor = vec4(uC, o * .3 * pow(max(0., 1. - d), 1.5)); }` })); dust.frustumCulled = false; scene.add(dust)
 
   // ---- the bags
-  const paper = drawn(512, 300, (c, w, h) => {
-    c.fillStyle = '#cfa877'; c.fillRect(0, 0, w, h)
-    for (let i = 0; i < 900; i++) { c.fillStyle = `rgba(${R() < 0.5 ? '90,60,30' : '255,235,200'},.05)`; c.fillRect(R() * w, R() * h, 40 * R(), 3) }
-    c.fillStyle = '#8c3323'; c.fillRect(0, 34, w, 26); c.fillRect(0, h - 60, w, 26); c.textAlign = 'center'; c.font = '800 88px system-ui, sans-serif'; c.fillText('CEMENT', w / 2, 170); c.font = '700 44px system-ui, sans-serif'; c.fillText('50 kg', w / 2, 222)
+  const print = (c: CanvasRenderingContext2D, w: number, h: number) => { c.fillRect(0, h * 0.09, w, h * 0.055); c.fillRect(0, h * 0.86, w, h * 0.055); c.textAlign = 'center'; c.font = `800 ${h * 0.3}px system-ui, sans-serif`; c.fillText('CEMENT', w / 2, h * 0.52); c.font = `700 ${h * 0.12}px system-ui, sans-serif`; c.fillText('PORTLAND  50 kg', w / 2, h * 0.72) }
+  const crease = Array.from({ length: 90 }, () => [r(0, 1), r(0, 1), r(-0.16, 0.16), r(-0.09, 0.09), r(0.2, 1)])
+  const paper = drawn(1024, 600, (c, w, h) => {
+    c.fillStyle = '#c9c0ab'; c.fillRect(0, 0, w, h); for (let i = 0; i < 1600; i++) { c.fillStyle = `rgba(${R() < 0.5 ? '90,80,62' : '250,246,232'},.05)`; c.fillRect(R() * w, R() * h, 70 * R(), 3) }
+    c.fillStyle = '#2f6b4f'; print(c, w, h); for (let i = 0; i < 26; i++) { const x = R() * w, y = R() * h, q = 40 + R() * 120, g = c.createRadialGradient(x, y, 0, x, y, q); g.addColorStop(0, 'rgba(176,170,156,.55)'); g.addColorStop(1, 'rgba(176,170,156,0)'); c.fillStyle = g; c.fillRect(x - q, y - q, q * 2, q * 2) }
+    for (const [x, y, a, b, k] of crease) { c.strokeStyle = `rgba(70,60,44,${0.2 * k})`; c.lineWidth = 2.5; c.beginPath(); c.moveTo(x * w, y * h); c.quadraticCurveTo((x + a * 0.6) * w, (y + b * 0.2) * h, (x + a) * w, (y + b) * h); c.stroke() }
   })
+  const folds = drawn(1024, 600, (c, w, h) => { c.fillStyle = '#808080'; c.fillRect(0, 0, w, h); c.filter = 'blur(3px)'; for (const [x, y, a, b, k] of crease) for (const [o, v] of [[-5, 210], [5, 40]]) { c.strokeStyle = `rgba(${v},${v},${v},${k * 0.7})`; c.lineWidth = 9; c.beginPath(); c.moveTo(x * w, y * h + o); c.quadraticCurveTo((x + a * 0.6) * w, (y + b * 0.2) * h + o, (x + a) * w, (y + b) * h + o); c.stroke() } }); folds.colorSpace = THREE.NoColorSpace
   // a full paper bag: fat in the middle, pinched at the ends, never quite flat
-  const sack = () => {
-    const g = new RoundedBoxGeometry(0.75, 0.17, 0.45, 8, 0.07), p = g.attributes.position
-    for (let i = 0; i < p.count; i++) { const x = p.getX(i) / 0.375, z = p.getZ(i) / 0.225, y = p.getY(i), fat = 1 - 0.34 * Math.abs(x) ** 5 - 0.22 * Math.abs(z) ** 4; p.setY(i, y * fat + 0.006 * Math.sin(x * 7 + z * 3)); p.setZ(i, p.getZ(i) * (1 - 0.05 * x * x + 0.03 * Math.cos(x * 9))) }
-    g.computeVertexNormals(); return g
-  }
-  const bags = new THREE.InstancedMesh(sack(), new THREE.MeshStandardMaterial({ map: paper, roughness: 0.82 }), BAGS)
-  bags.castShadow = bags.receiveShadow = true; bags.frustumCulled = false
-  scene.add(bags)
+  const sack = new RoundedBoxGeometry(0.75, 0.17, 0.45, small ? 3 : 5, 0.07)
+  { const p = sack.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i) / 0.375, z = p.getZ(i) / 0.225, y = p.getY(i), fat = 1 - 0.36 * Math.abs(x) ** 5 - 0.24 * Math.abs(z) ** 4; p.setY(i, y * fat + 0.007 * Math.sin(x * 7 + z * 3)); p.setZ(i, p.getZ(i) * (1 - 0.05 * x * x + 0.03 * Math.cos(x * 9))) } sack.computeVertexNormals() }
+  const sackM = new THREE.MeshStandardMaterial({ map: paper, bumpMap: folds, bumpScale: 2.2, roughness: 0.86 })
+  const bags = new THREE.InstancedMesh(sack, sackM, BAGS); bags.castShadow = bags.receiveShadow = true; bags.frustumCulled = false; scene.add(bags)
+  const truck = createTruck(sack, sackM, small); truck.group.position.z = LANE; scene.add(truck.group)
+
+  // ---- the men: four carry, one stands on the load and hands down, one drives
+  const CREW = [{ cloth: '#c9c3b2', wrap: '#b4502c' }, { cloth: '#7f94a6', cap: '#efe9da', beard: '#2a211c', skin: '#7a4c32' }, { cloth: '#8c7a5c', wrap: '#e6dfcf', vest: '#4a3b2e' }, { cloth: '#5f6f62', cap: '#7c2f22', skin: '#9a6845' }]
+  const crew = CREW.map((look, i) => { const bag = new THREE.Mesh(sack, sackM); bag.castShadow = true; const p = createPerson({ ...look, seed: i * 1.7 }, bag); scene.add(p.group); return { ...p, x: -12.6 + i * 0.9, z: 12.4 + (i % 2) * 0.5, face: 0, walked: i, speed: 0, step: i % 2, wait: i * 0.8, load: 0, job: '' } })
+  const helper = createPerson({ cloth: '#b9a888', wrap: '#2f5f7a', seed: 9 }), driver = createPerson({ cloth: '#e6e0d2', cap: '#3a2f28', beard: '#1a1412', seed: 5 }); truck.body.add(helper.group, driver.group); driver.group.position.set(3.16, 1.62, 0.55); driver.pose({ sit: true, bend: -0.06, reach: 0.9 }); driver.group.traverse((o) => { o.castShadow = false })
+  /** Each man walks to his next place, stops there, and picks up or puts down. */
+  const work = (job: 'idle' | 'unload' | 'mix', dt: number, time: number) => crew.forEach((m, i) => {
+    if (m.job !== job) { m.job = job; if (job === 'idle') m.load = 0; else m.step = m.load ? 1 : 0; m.wait = calm ? 0 : i * 0.7 }
+    const goal = job === 'idle' ? [-12.8 + i * 0.95, 12.5 + (i % 2) * 0.45] : job === 'unload' ? (m.step ? [-11.7 + i * 1.05, 11.55] : [STOP + TAIL - 0.7 - (i % 2) * 0.25, LANE - 1.05 + i * 0.62]) : m.step ? [MIXER[0] - 0.95, MIXER[2] - 0.2 + (i % 2) * 0.5] : [-9.6 + (i % 3) * 0.7, 9.15]
+    let dx = goal[0] - m.x, dz = goal[1] - m.z, far = Math.hypot(dx, dz)
+    if (calm || far > 9) { m.x = goal[0]; m.z = goal[1]; dx = dz = far = 0 }
+    // keep a step apart from the man in front
+    for (const o of crew) if (o !== m && far > 0.3) { const ox = m.x - o.x, oz = m.z - o.z, d = Math.hypot(ox, oz); if (d < 0.75 && d > 0.01) { dx += (ox / d) * (0.75 - d) * 3 - oz * 0.6; dz += (oz / d) * (0.75 - d) * 3 + ox * 0.6 } }
+    const top = m.load ? 1.15 : 1.45, going = far > 0.12 && m.wait <= 0, want = going ? Math.min(top, far * 2.2 + 0.25) : 0; m.speed += (want - m.speed) * Math.min(1, dt * 6)
+    const l = Math.hypot(dx, dz) || 1; if (far > 0.05) { m.x += (dx / l) * m.speed * dt; m.z += (dz / l) * m.speed * dt; m.walked += m.speed * dt }
+    if (!going && far <= 0.12) { if (m.wait <= 0 && job !== 'idle') { if (m.step === 0) m.load = 1; else m.load = 0; m.step = 1 - m.step; m.wait = 0.9 } }
+    m.wait -= dt
+    const look = going ? Math.atan2(-dz, dx) : job === 'idle' ? 0.9 - i * 0.35 : m.face, turn = Math.atan2(Math.sin(look - m.face), Math.cos(look - m.face)); m.face += turn * Math.min(1, dt * 7)
+    m.group.position.set(m.x, 0, m.z); m.group.rotation.y = m.face
+    m.pose({ walked: m.walked, moving: clamp(m.speed / 1.1), load: m.load, bend: m.load ? 0.72 : m.wait > 0 && job !== 'idle' ? 0.55 : 0.04, reach: !m.load && m.wait > 0 && job !== 'idle' ? 0.8 : 0, time: time + i * 3, k: calm ? 1 : Math.min(1, dt * 7) })
+  })
   const turned = Array.from({ length: BAGS }, () => r(-0.05, 0.05)), ply2 = { color: '#a67c4c', tex: 'wood', tile: 0.8, vary: true }
   const pallets = STACKS.map(() => { const q: Piece[] = []; for (let i = 0; i < 6; i++) q.push(box(0, 0.115, -0.6 + i * 0.24, 2.36, 0.025, 0.19)); for (const x of [-1.1, 0, 1.1]) { q.push(box(x, 0.055, 0, 0.12, 0.09, 1.4)); q.push(box(x, 0.01, 0, 0.14, 0.02, 1.4)) } return add(new Part(q, ply2)) })
-  const loads = STACKS.map(() => new THREE.Vector3()), inPile = (i: number): V3 => { const k = i % 36; return [-0.76 + (k % 3) * 0.76, 0.21 + Math.floor(k / 9) * 0.152, -0.45 + (Math.floor(k / 3) % 3) * 0.45] }
-  // The crane's round trip, in the truck's own space: [time, x, height of the pallet, z]
-  const g0 = [STACKS[0][0] - STOP, STACKS[0][1] - LANE], g1 = [STACKS[1][0] - STOP, STACKS[1][1] - LANE], HOOK = 1.55
-  const TRIP = [[0, -0.6, 2.1, 0], [0.07, DROP[0][0], BED, 0], [0.18, DROP[0][0], 2.7, 0], [0.34, g0[0], 2.7, g0[1]], [0.45, g0[0], 0, g0[1]], [0.52, g0[0], 1.6, g0[1]], [0.62, DROP[1][0], BED, 0], [0.7, DROP[1][0], 2.7, 0], [0.84, g1[0], 2.7, g1[1]], [0.94, g1[0], 0, g1[1]], [1, g1[0], 1.4, g1[1]]]
-  const trip = (k: number): V3 => { let i = 0; while (i < TRIP.length - 2 && k > TRIP[i + 1][0]) i++; const a = TRIP[i], b = TRIP[i + 1], q = ease(seg(k, a[0], b[0])); return [mix(a[1], b[1], q), mix(a[2], b[2], q), mix(a[3], b[3], q)] }
+  const inPile = (i: number): V3 => { const k = i % 36; return [-0.76 + (k % 3) * 0.76, 0.215 + Math.floor(k / 9) * 0.15, -0.45 + (Math.floor(k / 3) % 3) * 0.45] }
   const bM = new THREE.Matrix4(), bq = new THREE.Quaternion(), be = new THREE.Euler(), bv = new THREE.Vector3(), bs = new THREE.Vector3()
 
   const lamps = [[-4, 5.6, 2.4, 26], [-0.5, 5.6, 2.4, 26], [4.2, 2.6, 2.6, 22], [-4, 2.6, 2.6, 22], [0.5, 2.6, 2.4, 13], [-4.6, 3.1, 5.7, 7], [-0.6, 3.1, 5.7, 7]].slice(small ? 2 : 0).map(([x, y, z, power]) => {
@@ -349,22 +366,25 @@ export function createHouse(canvas: HTMLCanvasElement, { small, calm }: { small:
     world.green.value = ease(seg(s, 3.55, 4)); lawn.visible = world.green.value > 0; hedge.value = ease(seg(s, 3.7, 4)); world.roof.value = seg(s, 1.45, 1.6) * 0.6 + seg(s, 2.2, 2.9) * 0.4
     const sand = 1 - ease(seg(s, 2.6, 3.6)); heap.visible = sand > 0; heap.scale.setScalar(Math.max(sand, 0.001))
 
-    // the truck comes, its crane lifts the bags down, and it goes
-    const rewind = t < 1, x = mix(mix(-64, STOP, 1 - (1 - seg(t, 0.78, 1.2)) ** 2.4), 78, seg(t, 1.74, 2.5) ** 2), un = seg(t, 1.24, 1.7)
-    truck.group.visible = t > 0.74 && t < 2.6; const v = truck.drive(x, dt, calm), h = trip(un), carry = un > 0.07 && un < 0.45 ? 0 : un > 0.62 && un < 0.94 ? 1 : -1, sway = calm ? 0 : 0.035 * Math.sin(world.time.value * 1.7)
-    if (un <= 0 || un >= 1) { const k = ease(seg(t, 1.7, 1.76)), a = trip(1); truck.reach(un >= 1 ? mix(a[0], -0.6, k) : -0.6, (un >= 1 ? mix(a[1], 2.1, k) : 2.1) + HOOK, un >= 1 ? mix(a[2], 0, k) : 0, false, 0) } else truck.reach(h[0] + sway * 0.5, h[1] + HOOK, h[2], carry >= 0, sway)
+    // the truck comes, the men carry this customer's bags to the pallets, and it goes on with the rest
+    const rewind = t < 1, x = mix(mix(-64, STOP, 1 - (1 - seg(t, 0.76, 1.12)) ** 2.4), 78, seg(t, 1.8, 2.5) ** 2), un = seg(t, 1.3, 1.76), time = world.time.value, out = un * (BAGS + 7)
+    truck.group.visible = t > 0.74 && t < 2.6; const v = truck.drive(x, dt, calm)
     dust.visible = truck.group.visible; dustU.uX.value = x - 2; dustU.uGo.value += (Math.min(1, Math.abs(v) / 5) - dustU.uGo.value) * Math.min(1, dt * 3)
-    const used = seg(s, 0.05, 3.4) * (BAGS + 3), site = s < 3.5 && t > 0.74
-    loads.forEach((L, i) => {
-      if (un >= (i ? 0.94 : 0.45)) L.set(STACKS[i][0], 0, STACKS[i][1]); else if (carry === i) L.set(x + h[0], h[1], LANE + h[2]); else L.set(x + DROP[i][0], BED, LANE)
-      pallets[i].mesh.position.copy(L); pallets[i].set(site && used < (i ? BAGS + 2 : BAGS / 2 + 1) + (i ? 0 : 3) ? 1 : 0)
-    })
-    mix1.group.visible = !rewind && t > 1.05 && s < 3.45; mix1.group.scale.setScalar(Math.max(0.001, ease(seg(t, 1.05, 1.15)) * (1 - ease(seg(s, 3.3, 3.45))))); mix1.drum.rotation.y = world.time.value * 1.6
+    if (truck.group.visible) {
+      const busy = un > 0 && un < 1, top = BED + LAYERS * 0.15 + 0.01, nod = 0.5 - 0.5 * Math.cos(time * 2.6)
+      helper.group.position.set(TAIL + (busy ? 1.78 : 3.4), top, busy ? 0.1 : 0.3); helper.group.rotation.y = busy ? Math.PI : 0; helper.pose({ sit: !busy, bend: busy ? 0.35 + 0.75 * nod : 0.12, reach: busy ? 1 : 0, time, k: Math.min(1, dt * 8) })
+    }
+    const used = seg(s, 0.05, 3.4) * (BAGS + 3), site = s < 3.5 && t > 0.74, here = site && s < 3.45
+    pallets.forEach((p, i) => { p.mesh.position.set(STACKS[i][0], 0, STACKS[i][1]); p.set(site && used < (i ? BAGS + 2 : BAGS / 2 + 4) ? 1 : 0) })
+    const size = Math.max(0.001, ease(seg(t, 0.8, 0.9)) * (1 - ease(seg(s, 3.3, 3.45))))
+    mix1.group.visible = !rewind ? here : site; mix1.group.scale.setScalar(size); mix1.drum.rotation.y = time * 1.6
+    for (const m of crew) { m.group.visible = here; m.group.scale.setScalar(size) } if (here) work(un > 0 && un < 1 && t < 1.77 ? 'unload' : t >= 1.76 && used > 0 && used < BAGS ? 'mix' : 'idle', dt, time)
     for (let i = 0; i < BAGS; i++) {
-      // bags leave the pile from the top, one after another, and are tipped into the mixer
-      const p = inPile(i), L = loads[i < 36 ? 0 : 1], turnOut = i < 36 ? 35 - i : 107 - i, away = rewind ? 0 : ease(clamp((used - turnOut) / 2.2)), M = mix1.mouth
-      const px = mix(L.x + p[0], M[0], away), py = mix(L.y + p[1], M[1], away) + Math.sin(away * Math.PI) * 0.75, pz = mix(L.z + p[2], M[2], away), k = site ? 1 - seg(away, 0.86, 1) : 0
-      bags.setMatrixAt(i, bM.compose(bv.set(px, py, pz), bq.setFromEuler(be.set(0, turned[i] + away * 1.2, -away * 1.25)), bs.setScalar(Math.max(k, 0.0001))))
+      // on the truck, then slid to the edge and down to a man's back, then on the pallet until it is mixed
+      const p = inPile(i), S = STACKS[i < 36 ? 0 : 1], L = slot(i), off = clamp((out - i) / 1.6), laid = clamp((out - i - 5) / 1.2), gone = used > (i < 36 ? 36 - i : 108 - i), z = LANE + L.at[2]
+      if (laid > 0) bM.compose(bv.set(S[0] + p[0], p[1] + 0.5 * (1 - ease(laid)), S[1] + p[2]), bq.setFromEuler(be.set(0, turned[i], 0.25 * (1 - laid))), bs.setScalar(site && !gone ? 1 : 0.0001))
+      else bM.compose(bv.set(mix(x + L.at[0], x + TAIL - 0.5, ease(seg(off, 0, 0.6))), mix(Math.max(L.at[1], BED + 1.05 * seg(off, 0, 0.3)), 1.45, ease(seg(off, 0.6, 1))), mix(z, LANE + 0.1, off)), bq.setFromEuler(be.set(0, L.turn, 0)), bs.setScalar(truck.group.visible && off < 1 ? 1 : 0.0001))
+      bags.setMatrixAt(i, bM)
     }
     bags.instanceMatrix.needsUpdate = true
   }

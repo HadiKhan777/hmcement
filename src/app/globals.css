@@ -41,7 +41,7 @@ h1, h2, h3 { font-family: var(--font-display), system-ui, sans-serif; text-wrap:
 .part { position: relative; height: 230vh; --on: 0 }
 .part.first { height: 190vh }
 .part.long { height: 420vh }
-.part.slow { height: 380vh }
+.part.slow { height: 460vh }
 .part.last { height: auto; min-height: 210vh }
 .words { position: sticky; top: 0; display: flex; flex-direction: column; justify-content: center; gap: 20px; width: min(100%, 43rem); min-height: 100vh; min-height: 100svh; padding: 84px clamp(16px, 4vw, 56px) 40px; color: var(--ink); opacity: var(--on); transform: translateY(calc((1 - var(--on)) * 26px)); transition: color .5s }
 .part[data-off] .words { visibility: hidden }
