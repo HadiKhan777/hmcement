@@ -65,7 +65,7 @@ export async function generateInvoicePdf(
   for (const line of lines) {
     if (/^Delivery:|^Total:/i.test(line)) continue
 
-    const match = line.match(/(.+?) × (\d+) = Rs\.?(\d+)/)
+    const match = line.match(/(.+?) × (\d+) = (?:₨|Rs\.?)(\d+)/)
     if (match) {
       const [, productName, qty, total] = match
       drawText(productName.trim(), 50, y)

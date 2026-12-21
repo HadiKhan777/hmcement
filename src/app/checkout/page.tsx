@@ -8,10 +8,11 @@ import { uploadToCloudinary } from '@/lib/uploadToCloudinary'
 import { useRouter } from 'next/navigation'
 
 export default function CheckoutPage() {
-  const { cart } = useCart()
+  const { cart, clearCart } = useCart()
   const [buyerEmail, setBuyerEmail] = useState('')
   const [buyerName, setBuyerName] = useState('')
   const [buyerPhone, setBuyerPhone] = useState('')
+  const [buyerAddress, setBuyerAddress] = useState('')
   const paymentMethod = 'bank' as const
   const [screenshot, setScreenshot] = useState<File | null>(null)
   const [loading, setLoading] = useState(false)
@@ -39,6 +40,7 @@ const handleSubmit = async (e: React.FormEvent) => {
     const docRef = await addDoc(collection(db, 'orders'), {
       buyerName,
       phone: buyerPhone,
+      address: buyerAddress,
       email: buyerEmail,
       items: cart,
       total: cartTotal,
@@ -62,17 +64,18 @@ const handleSubmit = async (e: React.FormEvent) => {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         email: buyerEmail,
-        name: 'Customer',
+        name: buyerName,
+        phone: buyerPhone,
+        address: buyerAddress,
         orderId,
         orderDetails: orderSummary,
         deliveryCharge, // ✅ passed so PDF shows correct total
       }),
-    })
+    }).catch(() => null)
 
-    const emailData = await emailRes.json()
-    console.log('✅ Email sent response:', emailData)
-
-    alert('✅ Order submitted! Confirmation email sent.')
+    // The order is already saved here, so a failed email must not look like a failed order.
+    clearCart()
+    alert(emailRes?.ok ? `Order received. We have emailed your invoice. Your order number is ${orderId}` : `Order received, but we could not send the email. Please keep your order number: ${orderId}`)
     router.push('/products')
   } catch (err: unknown) {
     if (err instanceof Error) {
@@ -141,6 +144,18 @@ const handleSubmit = async (e: React.FormEvent) => {
     value={buyerPhone}
     onChange={(e) => setBuyerPhone(e.target.value)}
     placeholder="03xx-xxxxxxx"
+    className="border rounded px-3 py-2 w-full"
+  />
+</div>
+<div>
+  <label htmlFor="address" className="block font-medium mb-2">Delivery address:</label>
+  <textarea
+    id="address"
+    required
+    rows={3}
+    value={buyerAddress}
+    onChange={(e) => setBuyerAddress(e.target.value)}
+    placeholder="House or plot, street, area, city"
     className="border rounded px-3 py-2 w-full"
   />
 </div>

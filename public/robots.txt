@@ -3,7 +3,7 @@ User-agent: *
 Allow: /
 
 # Host
-Host: https://www.hmcement.com
+Host: https://hmcement.vercel.app
 
 # Sitemaps
-Sitemap: https://www.hmcement.com/sitemap.xml
+Sitemap: https://hmcement.vercel.app/sitemap.xml

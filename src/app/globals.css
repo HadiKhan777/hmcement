@@ -1,26 +1,76 @@
 @import "tailwindcss";
 
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --background: #f3efe8;
+  --foreground: #2a231d;
+  --clay: #a4452a;
+  --dust: #e3d9ca;
+  --sun: #f5b43c;
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --font-sans: var(--font-text);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
-}
+html { scroll-behavior: smooth }
+body { background: var(--background); color: var(--foreground); font: 400 1.0625rem/1.55 var(--font-text), system-ui, sans-serif }
+h1, h2, h3 { font-family: var(--font-display), system-ui, sans-serif; text-wrap: balance }
+:focus-visible { outline: 3px solid var(--clay); outline-offset: 3px }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+.top { position: sticky; top: 0; z-index: 50; display: flex; align-items: center; gap: clamp(14px, 3vw, 36px); padding: 8px clamp(16px, 4vw, 56px); background: var(--background); font-weight: 600 }
+.top a { padding: 10px 0; white-space: nowrap }
+.top a:hover { text-decoration: underline; text-underline-offset: .25em }
+.top .brand { display: flex; align-items: center; gap: 10px; margin-right: auto; font: 750 1.2rem/1 var(--font-display), system-ui, sans-serif; letter-spacing: -.02em }
+
+.btn { display: inline-flex; align-items: center; justify-content: center; min-height: 46px; padding: 8px 20px; border-radius: 6px; background: var(--clay); color: #fff; font-weight: 650; cursor: pointer; transition: background .15s }
+.btn:hover { background: #873620 }
+.btn.plain { background: none; color: inherit; box-shadow: inset 0 0 0 1.5px currentColor }
+.btn.plain:hover { background: var(--dust) }
+
+.story { position: relative }
+.scene { position: sticky; top: 0; height: 100vh; height: 100lvh; overflow: hidden; background: #cdb79c }
+.scene img { object-fit: cover; object-position: 62% 50%; opacity: 0; transition: opacity .9s ease }
+.scene img.on { opacity: 1 }
+.step { position: relative; min-height: 165vh; display: flex; align-items: center; padding: 12vh clamp(16px, 4vw, 56px) }
+.opening { margin-top: -100vh; margin-top: -100lvh; min-height: 120vh; flex-direction: column; align-items: flex-start; justify-content: flex-start; gap: 22px; padding-top: clamp(90px, 13vh, 150px) }
+.opening::before { content: ''; position: absolute; inset: 0 0 auto; height: 100vh; z-index: -1; background: linear-gradient(90deg, var(--background) 22%, rgb(243 239 232 / .82) 42%, transparent 72%) }
+.opening { isolation: isolate }
+.opening h1 { max-width: 13ch; font-size: clamp(2.7rem, 1.4rem + 5.2vw, 6.4rem); font-weight: 800; line-height: .96; letter-spacing: -.04em }
+.opening p { max-width: 34rem; font-size: 1.2rem }
+.panel { width: min(100%, 33rem); display: grid; gap: 14px; padding: clamp(20px, 2.4vw, 32px); border-radius: 10px; background: var(--background) }
+.panel h2 { font-size: clamp(2rem, 1.4rem + 1.8vw, 3rem); font-weight: 780; line-height: 1.02; letter-spacing: -.03em }
+.ask { padding-left: 14px; border-left: 4px solid var(--sun); font-weight: 600 }
+
+.bags { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr)); gap: 28px 24px }
+.bags.two { grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 8px }
+.bag { display: grid; grid-template-rows: auto 1fr auto auto; gap: 6px }
+.bag-photo { display: flex; align-items: center; justify-content: center; height: 190px; border-radius: 8px; background: #fff }
+.two .bag-photo { height: 140px }
+.bag-photo img { width: auto; max-width: 90%; height: 164px; object-fit: contain }
+.two .bag-photo img { height: 120px }
+.bag h3 { font-size: 1.05rem; font-weight: 700; line-height: 1.2 }
+.bag-buy { display: grid; grid-template-columns: 1fr 5rem; align-items: center; gap: 8px; font-size: .95rem }
+.bag-buy .btn { grid-column: 1 / -1 }
+.bag-buy input { width: 100%; min-height: 42px; padding: 4px 8px; border: 1.5px solid #8b7b6a; border-radius: 6px; background: #fff; text-align: center }
+
+.after, .shop { padding: clamp(64px, 11vh, 130px) clamp(16px, 4vw, 56px) }
+.after { position: relative; background: var(--background) }
+.after h2, .shop h1 { font-size: clamp(2.2rem, 1.4rem + 3vw, 4.4rem); font-weight: 800; line-height: 1; letter-spacing: -.035em }
+.after ol { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 28px 48px; margin: 40px 0; padding-left: 1.4em; list-style: decimal; font-size: 1.15rem }
+.after li::marker { color: var(--clay); font: 800 1.2em var(--font-display), system-ui, sans-serif }
+.after b { display: block }
+.row { display: flex; flex-wrap: wrap; gap: 12px }
+.shop h1 + p { margin-top: 12px; font-size: 1.15rem }
+.shop section { margin-top: 56px }
+.shop h2 { margin-bottom: 18px; font-size: 1.7rem; font-weight: 750; letter-spacing: -.02em }
+
+@media (max-width: 760px) {
+  .top .brand { font-size: 1.02rem } .top { font-size: .95rem }
+  .scene img { object-position: 50% 50% }
+  .step { align-items: flex-end; min-height: 185vh; padding-bottom: 6vh }
+  .opening { align-items: flex-start; min-height: 120vh }
+  .opening::before { background: linear-gradient(var(--background) 45%, transparent 78%) }
 }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto } .scene img { transition: none } }

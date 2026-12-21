@@ -4,7 +4,7 @@ import Link from 'next/link';
 
 export default function Footer() {
   return (
-    <footer className="bg-gray-800 text-white px-6 py-10">
+    <footer className="bg-[#2a231d] text-[#f3efe8] px-6 py-10">
       <div className="max-w-7xl mx-auto grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-8">
 
         {/* Footer Section - Navigation Links */}
@@ -34,13 +34,12 @@ export default function Footer() {
           <h3 className="text-lg font-semibold mb-4">Contact Us</h3>
           <p className="mb-2">H&M Company</p>
           <p className="mb-2">Phone: <a href="tel:+923004013971" className="hover:underline">0300-4013971</a></p>
-          <p className="mb-2">Email: <a href="mailto:orders@hmcement.com" className="hover:underline">orders@hmcement.com</a></p>
           <p>Address: 146-T, DHA Phase 7, Lahore, Pakistan</p>
         </div>
       </div>
 
       {/* Footer Bottom Line */}
-      <div className="mt-10 border-t border-gray-700 pt-6 text-center text-sm text-gray-400">
+      <div className="mt-10 border-t border-[#5c4d40] pt-6 text-center text-sm text-[#cfc3b3]">
         © {new Date().getFullYear()} H&M Company. All rights reserved.
       </div>
     </footer>

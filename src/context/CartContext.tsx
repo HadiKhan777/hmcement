@@ -50,7 +50,7 @@ export const CartProvider = ({ children }: { children: ReactNode }) => {
       const exists = prev.find((i) => i.id === item.id)
       if (exists) {
         return prev.map((i) =>
-          i.id === item.id ? { ...i, quantity: i.quantity + item.quantity } : i
+          i.id === item.id ? { ...i, quantity: i.quantity + item.quantity, price: i.price + item.price } : i
         )
       } else {
         return [...prev, item]
