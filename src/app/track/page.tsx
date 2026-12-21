@@ -2,16 +2,7 @@
 
 import { useState } from 'react'
 import { db } from '@/lib/firebase'
-import {
-  collection,
-  query,
-  where,
-  getDocs,
-  orderBy,
-  limit,
-  doc,
-  getDoc,
-} from 'firebase/firestore'
+import { doc, getDoc } from 'firebase/firestore'
 import dayjs from 'dayjs'
 
 type Order = {
@@ -22,7 +13,6 @@ type Order = {
 }
 
 export default function TrackOrderPage() {
-  const [email, setEmail] = useState('')
   const [orderId, setOrderId] = useState('')
   const [order, setOrder] = useState<Order | null>(null)
   const [notFound, setNotFound] = useState(false)
@@ -35,25 +25,11 @@ export default function TrackOrderPage() {
     setOrder(null)
 
     try {
-      if (orderId) {
-        // Lookup by order ID
-        const ref = doc(db, 'orders', orderId)
-        const snap = await getDoc(ref)
+      const id = orderId.trim()
+      if (/^[A-Za-z0-9]{20}$/.test(id)) {
+        const snap = await getDoc(doc(db, 'orders', id))
         if (snap.exists()) {
           setOrder(snap.data() as Order)
-          return
-        }
-      } else {
-        // Lookup latest by email
-        const q = query(
-          collection(db, 'orders'),
-          where('email', '==', email),
-          orderBy('createdAt', 'desc'),
-          limit(1)
-        )
-        const snap = await getDocs(q)
-        if (!snap.empty) {
-          setOrder(snap.docs[0].data() as Order)
           return
         }
       }
@@ -71,21 +47,13 @@ export default function TrackOrderPage() {
       <h1 className="text-3xl font-bold mb-6 text-center">Track Your Order</h1>
 
       <form onSubmit={handleSearch} className="space-y-4 mb-6">
-        <label className="block font-medium">Enter your email or order ID:</label>
+        <label className="block font-medium" htmlFor="order-number">Enter your order number:</label>
         <input
+          id="order-number"
           type="text"
-          placeholder="you@example.com or 5gTHDqw..."
-          value={orderId || email}
-          onChange={(e) => {
-            const value = e.target.value
-            if (value.includes('@')) {
-              setEmail(value)
-              setOrderId('')
-            } else {
-              setOrderId(value)
-              setEmail('')
-            }
-          }}
+          placeholder="The 20-letter number from your order email"
+          value={orderId}
+          onChange={(e) => setOrderId(e.target.value)}
           className="border px-4 py-2 rounded w-full"
         />
         <button

@@ -3,7 +3,7 @@
 import { useCart } from '@/context/CartContext'
 import { useState } from 'react'
 import { db } from '@/lib/firebase'
-import { addDoc, collection, Timestamp } from 'firebase/firestore'
+import { addDoc, collection, serverTimestamp } from 'firebase/firestore'
 import { uploadToCloudinary } from '@/lib/uploadToCloudinary'
 import { useRouter } from 'next/navigation'
 
@@ -49,28 +49,16 @@ const handleSubmit = async (e: React.FormEvent) => {
       paymentMethod: 'bank',
       screenshot: imageUrl,
       status: 'pending',
-      createdAt: Timestamp.now(),
+      createdAt: serverTimestamp(),
     })
 
     const orderId = docRef.id
-
-    const orderSummary =
-      cart.map((item) => `${item.name} × ${item.quantity} = ₨${item.price}`).join('\n') +
-      `\n\nDelivery: ₨${deliveryCharge}\nTotal: ₨${grandTotal}`
 
     console.log('📧 Sending email...')
     const emailRes = await fetch('/api/send-email', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        email: buyerEmail,
-        name: buyerName,
-        phone: buyerPhone,
-        address: buyerAddress,
-        orderId,
-        orderDetails: orderSummary,
-        deliveryCharge, // ✅ passed so PDF shows correct total
-      }),
+      body: JSON.stringify({ orderId }),
     }).catch(() => null)
 
     // The order is already saved here, so a failed email must not look like a failed order.

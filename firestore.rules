@@ -1,0 +1,24 @@
+rules_version = '2';
+// Paste into Firebase console > Firestore > Rules. Orders: anyone can place one and look it up by its
+// number (20 random characters, so it can't be guessed); nobody can list, change or delete orders from a browser.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /users/{userId} {
+      allow read, write: if request.auth != null && request.auth.uid == userId;
+    }
+    match /orders/{orderId} {
+      allow get: if true;
+      allow create: if request.resource.data.keys().hasOnly(['buyerName', 'phone', 'address', 'email', 'items', 'total', 'delivery', 'grandTotal', 'paymentMethod', 'screenshot', 'status', 'createdAt'])
+        && request.resource.data.status == 'pending'
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.items is list && request.resource.data.items.size() > 0 && request.resource.data.items.size() <= 30
+        && request.resource.data.buyerName is string && request.resource.data.buyerName.size() <= 100
+        && request.resource.data.phone is string && request.resource.data.phone.size() <= 20
+        && request.resource.data.address is string && request.resource.data.address.size() <= 300
+        && request.resource.data.email is string && request.resource.data.email.size() <= 120
+        && request.resource.data.grandTotal is number
+        && request.resource.data.screenshot is string && request.resource.data.screenshot.matches('https://.*');
+      allow list, update, delete: if false;
+    }
+  }
+}
