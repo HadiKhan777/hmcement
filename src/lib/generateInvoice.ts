@@ -49,7 +49,7 @@ export async function generateInvoicePdf(
   drawText(` Email: ${email}`, 50, y); y -= 18
   drawText(` Name: ${name}`, 50, y); y -= 18
   drawText(` Phone: ${phone}`, 50, y); y -= 18
-  drawText(` Date: ${new Date().toLocaleString()}`, 50, y); y -= 18
+  drawText(` Date: ${new Date().toLocaleString('en-PK', { timeZone: 'Asia/Karachi' })}`, 50, y); y -= 18
   drawText(` Company WhatsApp: 0300-4013971`, 50, y); y -= 30
 
   drawText(' Order Summary:', 50, y, 14); y -= 24
