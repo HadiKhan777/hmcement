@@ -49,11 +49,12 @@ export type House = Awaited<ReturnType<typeof createHouse>>
 export async function createHouse(canvas: HTMLCanvasElement, { small, calm }: { small: boolean; calm: boolean }) {
   // the build is split into short pieces so a phone can still scroll and paint while it runs
   const rest = () => new Promise<void>((go) => setTimeout(go, 0))
+  const android = /Android/i.test(navigator.userAgent)   // most Android phones share graphics memory with everything else
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: small, powerPreference: 'high-performance' })
   renderer.toneMapping = THREE.ACESFilmicToneMapping
   renderer.shadowMap.enabled = true
   renderer.shadowMap.type = THREE.PCFSoftShadowMap
-  const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(34, 1, 0.4, 1700), sky = createSky(renderer, scene, small ? 1536 : 4096)
+  const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(34, 1, 0.4, 1700), sky = createSky(renderer, scene, android ? 1024 : small ? 1536 : 4096)
   const R = rng(4), r = (a: number, b: number) => a + (b - a) * R()
   const add = (p: Part, cast = true) => { p.mesh.castShadow = cast; scene.add(p.mesh); return p }
   const box = (x: number, y: number, z: number, sx: number, sy: number, sz: number, more: Partial<Piece> = {}): Piece => ({ at: [x, y, z], size: [sx, sy, sz], ...more })
@@ -350,7 +351,7 @@ export async function createHouse(canvas: HTMLCanvasElement, { small, calm }: { 
 
   await rest()
   // ---- drawing
-  let composer: EffectComposer | null = null, ao: GTAOPass | null = null, bloom: UnrealBloomPass | null = null, ratio = Math.min(devicePixelRatio, small ? 1.6 : 2)
+  let composer: EffectComposer | null = null, ao: GTAOPass | null = null, bloom: UnrealBloomPass | null = null, ratio = Math.min(devicePixelRatio, android ? 1.25 : small ? 1.6 : 2)
   if (!small) {
     composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4, depthTexture: new THREE.DepthTexture(1, 1, THREE.UnsignedIntType) }))
     composer.addPass(new RenderPass(scene, camera))

@@ -72,6 +72,13 @@ export default function HouseStory() {
     fallback()
     addEventListener('scroll', fallback, { passive: true })
     const size = () => house.current?.resize()
+    // phones drop the 3D when graphics memory runs out: go back to the pictures instead of a dead screen
+    const lost = (e: Event) => {
+      e.preventDefault(); cancelAnimationFrame(frame); house.current = null; setReady(false)
+      removeEventListener('resize', size); addEventListener('scroll', fallback, { passive: true }); fallback()
+      console.warn('3D stopped by the browser, showing pictures instead.')
+    }
+    view.addEventListener('webglcontextlost', lost)
     import('./house/scene').then(({ createHouse }) => createHouse(view, { small: innerWidth < 900 || matchMedia('(pointer: coarse)').matches, calm })).then((h) => {
       if (!alive) { h.dispose(); return }
       house.current = h
@@ -83,7 +90,7 @@ export default function HouseStory() {
       addEventListener('resize', size)
       frame = requestAnimationFrame(loop)
     }).catch((e) => console.warn('No 3D here, showing pictures instead.', e))
-    return () => { alive = false; cancelAnimationFrame(frame); near.disconnect(); removeEventListener('scroll', fallback); removeEventListener('resize', size); house.current?.dispose(); house.current = null }
+    return () => { alive = false; cancelAnimationFrame(frame); near.disconnect(); view.removeEventListener('webglcontextlost', lost); removeEventListener('scroll', fallback); removeEventListener('resize', size); house.current?.dispose(); house.current = null }
   }, [])
 
   const choose = (v: number) => { own.current = v; setStand(v) }
