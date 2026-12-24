@@ -6,32 +6,31 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "next lint",
+    "lint": "eslint .",
     "postbuild": "next-sitemap"
   },
   "dependencies": {
-    "dayjs": "^1.11.13",
-    "firebase": "^11.9.1",
-    "next": "^15.5.31",
+    "dayjs": "^1.11.23",
+    "firebase": "^13.5.1",
+    "next": "^16.5.3",
     "next-sitemap": "^4.2.3",
     "pdf-lib": "^1.17.1",
-    "react": "^19.0.0",
-    "react-dom": "^19.0.0",
-    "react-icons": "^5.5.0",
-    "resend": "^4.6.0",
-    "stripe": "^18.2.1",
-    "three": "^0.180.0"
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-icons": "^5.7.0",
+    "resend": "^6.51.2",
+    "stripe": "^23.4.0",
+    "three": "^0.187.0"
   },
   "devDependencies": {
-    "@eslint/eslintrc": "^3",
-    "@tailwindcss/postcss": "^4",
-    "@types/node": "^20",
-    "@types/react": "^19",
-    "@types/react-dom": "^19",
-    "@types/three": "^0.180.0",
-    "eslint": "^9",
-    "eslint-config-next": "^15.5.31",
-    "tailwindcss": "^4",
-    "typescript": "^5"
+    "@tailwindcss/postcss": "^4.3.5",
+    "@types/node": "^22.20.8",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@types/three": "^0.187.0",
+    "eslint": "^9.39.5",
+    "eslint-config-next": "^16.5.3",
+    "tailwindcss": "^4.3.5",
+    "typescript": "^5.9.3"
   }
 }
